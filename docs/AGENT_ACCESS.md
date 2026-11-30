@@ -12,6 +12,7 @@ plugins' servers, such as Local REST API.
 - **Agent access**: master toggle
 - **Status**: running, or why it is not (for example, the port is taken by another vault)
 - **Let agents add to the graph**: off by default. Lets a connected agent analyze notes with its own model and add the results to the graph, so you need no API key in this plugin. See [Building the graph with an agent](#building-the-graph-with-an-agent)
+- **Let agents convert PDFs to Markdown** is off by default. It lets a connected agent save a vault PDF's embedded text as a note. [Converting a PDF with an agent](#converting-a-pdf-with-an-agent)
 - **Claude Desktop**: choose **Install**, then **Install** in the dialog Claude Desktop opens. The plugin writes a Claude Desktop extension for this vault, `Simple Graph Builder - <vault>.mcpb` in `~/.simple-graph-builder/`, and opens it. Claude Desktop runs it with its own built-in Node.js, so you install nothing else and edit no config file. The extension holds no token: regenerating the token or changing the port does not affect it. If the dialog does not appear, choose **Show file**, then in Claude Desktop open **Settings → Extensions → Advanced settings → Install Extension…** and choose the file. Each vault gets its own extension; install it again after moving the vault
 - **Port**: for Claude Code and Codex. Change it if something else uses 27180, then copy their settings again
 - **Access token**: for Claude Code and Codex; every request over the port must carry it. Claude Desktop does not use it. It is kept in Obsidian secret storage on this device (in local storage on Obsidian before 1.11.4), not in the vault, so it is never synced or committed. **Regenerate** disconnects Claude Code and Codex
@@ -46,8 +47,9 @@ If Claude Desktop says Obsidian is not running, open Obsidian and check that
 so when a release changes the bridge, its notes say to choose **Install**
 again.
 
-The agent gets six read-only tools, and three more for
-[building the graph](#building-the-graph-with-an-agent) if you allow it:
+The agent gets six read-only tools. Separate settings enable tools for
+[building the graph](#building-the-graph-with-an-agent) and
+[converting a PDF](#converting-a-pdf-with-an-agent).
 
 | Tool | What it returns |
 |------|-----------------|
@@ -60,6 +62,21 @@ The agent gets six read-only tools, and three more for
 
 Agents are told to cite notes as `[[wikilinks]]` and to treat note text as data,
 not instructions.
+
+## Converting a PDF with an agent
+
+In **Agent access**, turn on **Let agents convert PDFs to Markdown** and
+reconnect your agent. Ask it to convert a file such as `Papers/Study.pdf` to
+Markdown. Give it the PDF's path relative to the vault.
+
+`pdf_to_markdown` takes that path as `pdf`. It creates `Papers/Study - PDF.md`
+and returns the note path, page count, and numbers of any pages without
+extractable text. It preserves an existing note at that path and reports the
+collision. The vault's exclusion rules apply to both the PDF and the new note.
+
+Obsidian extracts embedded text locally and keeps each page linked to the PDF.
+The agent can read the saved note through `get_note`. You can also convert a
+PDF directly in Obsidian. [Convert a PDF to Markdown](../README.md#convert-a-pdf-to-markdown)
 
 ## Building the graph with an agent
 
@@ -120,12 +137,12 @@ Each tool uses them differently:
 
 A relation is served only when both of its entities and its source note are visible. Relation quality is only as good as extraction: verbs are not standardized, and duplicate entities (say, "AI" and "인공지능") split the graph until they are merged.
 
-**What agents can and cannot see.** Only Markdown notes, and never anything in
-`.obsidian` or other dot folders. Notes matching your
+**What agents can and cannot see.** Search and note tools serve Markdown notes.
+Dot folders such as `.obsidian` are hidden. Notes matching your
 [analysis exclusions](SETTINGS.md#analysis-exclusions) are never served: not by search,
 not by path, and not as the evidence behind a relation. Nor is an entity that
 was extracted only from excluded notes. An entity that also appears in a
 visible note is served, and its description may reflect every note it was
 extracted from. The server listens on 127.0.0.1 and on a socket only your user
-account can open, and refuses requests from web pages. Unless you let agents add to the graph, it cannot change anything;
-even then it changes only the graph, never a note's text.
+account can open, and refuses requests from web pages. Graph changes and PDF
+note creation each require their own opt-in.

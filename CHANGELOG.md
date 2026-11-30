@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.12.0 - Convert PDF articles to Markdown
+
+- **Save a PDF article as a note.** Right-click a vault PDF or open it and run
+  **Convert PDF to Markdown** from the command palette. Obsidian extracts the
+  text locally and creates a note beside the PDF with a link to each source
+  page. The converter preserves existing notes.
+- **Read across columns and line wraps.** Conversion joins wrapped lines,
+  including split Korean words it can identify, and keeps lower-page footnotes
+  together. Matching running headers and footers appear once. The converter
+  reads embedded OCR text and marks pages without extractable text.
+- **Let an agent convert a vault PDF.** Turn on **Let agents convert PDFs to
+  Markdown** in **Agent access**, reconnect the agent, and ask it to convert a
+  PDF by its vault-relative path. The setting is off by default. Both paths
+  must pass the vault's exclusion rules.
+
+Use the original page links to check tables, figures, equations, and footnotes.
+The converter preserves printed line-end hyphens. See
+[PDF to Markdown](README.md#convert-a-pdf-to-markdown) and
+[Agent access](docs/AGENT_ACCESS.md#converting-a-pdf-with-an-agent).
+
 ## 0.11.1 - One-click Claude Desktop setup and API keys out of the vault
 
 - **Install for Claude Desktop with one click.** In **Agent access**, choose

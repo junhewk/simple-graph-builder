@@ -118,7 +118,14 @@ Off by default. This is the only part of the plugin that writes into your notes.
 
 ## Agent access
 
-See [Agent Access (MCP)](AGENT_ACCESS.md).
+**Enable agent access** starts the local MCP server on desktop. **Let agents
+add to the graph** and **Let agents convert PDFs to Markdown** grant separate
+permissions. Both are off by default.
+
+With PDF conversion enabled, a connected agent can create a note beside a PDF
+in the vault when you ask. Both file paths must pass the analysis exclusions.
+Reconnect the agent after changing its permissions so it refreshes the tool
+list. [Agent Access (MCP)](AGENT_ACCESS.md#converting-a-pdf-with-an-agent)
 
 ## Imported projects
 

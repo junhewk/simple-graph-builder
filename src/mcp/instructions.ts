@@ -2,9 +2,14 @@
  * Guidance sent to agents in `initialize` / `server/discover`. Clients put it
  * in the model's context, so it is written for the model.
  */
-export function buildInstructions(vaultName: string, stats: { notes: number; entities: number }, graphWrites = false): string {
+export function buildInstructions(
+	vaultName: string,
+	stats: { notes: number; entities: number },
+	graphWrites = false,
+	pdfConversion = false,
+): string {
 	const lines = [
-		`${graphWrites ? 'Access' : 'Read-only access'} to the Obsidian vault "${vaultName}" (${stats.notes} notes) and the knowledge graph ` +
+		`${graphWrites || pdfConversion ? 'Access' : 'Read-only access'} to the Obsidian vault "${vaultName}" (${stats.notes} notes) and the knowledge graph ` +
 			`extracted from it (${stats.entities} entities), served live by the Simple Graph Builder plugin.`,
 		'',
 		'How to use it:',
@@ -24,6 +29,13 @@ export function buildInstructions(vaultName: string, stats: { notes: number; ent
 			'- Each note\'s text passes through your context, so work in batches and tell the user how far you got.',
 			'- If a submission is refused because the note changed, get the task again. If items were dropped, fix ' +
 				'them and submit the fixed items again; submitting adds to the graph and never removes.',
+		);
+	}
+	if (pdfConversion) {
+		lines.push(
+			'',
+			'- When the user asks to convert a PDF article, call `pdf_to_markdown` with its vault-relative file path. ' +
+				'It writes an extracted-text note beside the PDF and returns the note path.',
 		);
 	}
 	lines.push(

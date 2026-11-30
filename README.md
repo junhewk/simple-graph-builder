@@ -8,34 +8,16 @@ This plugin builds a lightweight knowledge graph from users' Obsidian notes usin
 
 ![Graph View](https://raw.githubusercontent.com/junhewk/simple-graph-builder/master/docs/graph-view.png)
 
-## What's new in 0.11.1
+## What's new in 0.12.0
 
-- **Connect Claude Desktop with one click.** In **Agent access**, choose
-  **Install** next to **Claude Desktop**, then **Install** in Claude Desktop.
-  Claude Desktop runs the extension with its own Node.js, so there is no
-  Node.js to install, no config file to edit and no token to copy. See
-  [how Claude Desktop connects](docs/AGENT_ACCESS.md#how-claude-desktop-connects).
-- **API keys stay out of the vault.** On Obsidian 1.11.4 or later, extraction
-  and embedding API keys and the agent token move from `data.json` to
-  Obsidian secret storage on each device, so they no longer travel with
-  sync, git or a shared vault. If you sync the vault, enter the keys once on
-  each other device.
+- **Convert a PDF article to Markdown in Obsidian.** Save its text in a note
+  beside the PDF and jump from each section to the original page.
+  [Convert a PDF to Markdown](#convert-a-pdf-to-markdown)
+- **Ask a connected agent to convert a PDF.** The **Let agents convert PDFs to
+  Markdown** setting lets agents create these notes from vault PDFs you name.
+  [Converting a PDF with an agent](docs/AGENT_ACCESS.md#converting-a-pdf-with-an-agent)
 
-### In 0.11.0
-
-- **Correct a relationship in the graph.** Edit its verb, reverse its direction,
-  or retract a source from the inspector. Each correction can be undone while
-  the reviewed note revision is current.
-- **Let the graph improve in the background.** Enable **Automatically correct
-  relationships** once to review up to six existing relationships in a single
-  model request per 24 hours. The plugin applies eligible corrections while
-  Obsidian is open.
-- **Keep evidence from each source.** After a full note analysis succeeds, the
-  graph refreshes that note's relationship evidence and keeps independent
-  support from other notes and imports.
-
-See the [relationship correction guide](docs/RELATIONSHIP_REVIEW.md) and the
-[full changelog](CHANGELOG.md).
+See the [changelog](CHANGELOG.md) for this and earlier releases.
 
 ## Find more literature from your graph
 
@@ -66,6 +48,7 @@ Traditional knowledge graphs often require complex schemas with dozens of entity
 - **Interactive graph view**: Search the graph in place, inspect and walk its relationships, focus on a neighborhood, find paths, and adjust appearance, forces and clusters live. Fast on graphs of thousands of nodes
 - **Advanced search**: Notes and entities ranked by text match plus graph proximity (Personalized PageRank, as in HippoRAG [6]), with an explanation for every result and no API calls
 - **Find more literature**: Develop editable PubMed/OpenAlex searches from explored concepts and paths, inspect citations and abstracts in Obsidian, and open articles externally
+- **PDF to Markdown** turns a vault PDF's embedded text into a note with links to the original pages.
 - **Agent access (MCP)**: Let Claude Code, Claude Desktop or Codex search your vault and knowledge graph through a local MCP server, and optionally build the graph with their own model instead of an API key. Claude Desktop installs with one click and needs no Node.js
 - **med-lit import**: Bring a [med-lit-mcp](https://github.com/junhewk/med-lit-mcp) literature review (articles, wiki pages and its knowledge graph) into your vault, merged into your graph and kept up to date by re-importing
 - **Vault write-back** (opt-in): Mirror the graph into your vault as real Obsidian links, so it also appears in Obsidian's graph view, backlinks and properties
@@ -104,6 +87,23 @@ With an already prepared graph, start at step 3. For example, open
 in **Required concept**, and press Enter. Review both query previews and press
 **Search**.
 
+## Convert a PDF to Markdown
+
+Right-click a PDF in the file explorer and choose **Convert PDF to Markdown**,
+or run the command from the palette while viewing the PDF. Converting
+`Papers/Study.pdf` opens `Papers/Study - PDF.md`. If that note already exists,
+SGB reports the collision and preserves both files.
+
+Conversion runs locally using Obsidian's PDF engine. It reads columns in order,
+rejoins wrapped lines, and keeps the first copy of matching running headers
+and footers. It can rejoin recognizable split Korean words, read an existing
+OCR text layer, and mark pages without extractable text. Image-only PDFs need
+OCR before conversion.
+
+Each section links to its source page for checking tables, figures, equations,
+and footnotes. The converter preserves printed line-end hyphens. To add the
+converted note to the knowledge graph, open it and run **Analyze current note**.
+
 ## Commands
 
 | Command | Description |
@@ -112,6 +112,7 @@ in **Required concept**, and press Enter. Review both query previews and press
 | `Review graph relationships` | Check a batch of up to six existing relationships against short excerpts from their source notes |
 | `Undo last relationship correction` | Restore the last correction while its source note revision is still current |
 | `Search graph and notes` | Advanced search over notes and entities (no API calls) |
+| `Convert PDF to Markdown` | Save a vault PDF's text as a note with page links. Also available from the PDF's file menu |
 | `Open graph view` | Show the knowledge graph |
 | `Find more literature…` | Search PubMed/OpenAlex from the active graph selection; also available in the inspector and path view |
 | `Open note neighborhood panel` | Show the current note's connections in the sidebar |
@@ -195,7 +196,8 @@ If [entity resolution](https://github.com/junhewk/simple-graph-builder/blob/mast
 - **Literature search** sends only submitted queries, filters and configured contact/authentication details to the selected sources. Routes, source passages, vault paths and the local research question stay in Obsidian. Citation results are cached temporarily in memory
 - The plugin stores the graph, correction records and settings in your vault. [Where the data lives](docs/DATA_MODEL.md#where-the-data-lives)
 - **Importing a med-lit project** reads its folder on your computer and copies its pages into the vault. It makes no API calls, unless you choose embedding-based matching
-- **Agent Access** (off by default) serves your notes to AI agents you connect. They see notes, not your API keys or settings, and never your excluded notes. What an agent does with what it reads (for example, sending it to its own model provider) is governed by that agent. Agents can change the graph only if you turn on **Let agents add to the graph**, and never your notes' text
+- **PDF to Markdown** reads the selected PDF locally and saves the extracted text beside it in the vault.
+- **Agent Access** (off by default) shares eligible notes with connected agents. It keeps your API keys, settings, and excluded notes private. Each agent controls whether it sends the text it reads to its model provider. Separate settings allow agents to add to the graph or create a Markdown note from a vault PDF. [Agent Access](docs/AGENT_ACCESS.md)
 
 ### If you version-control your vault
 

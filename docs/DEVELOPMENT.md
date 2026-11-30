@@ -47,6 +47,13 @@ ANTHROPIC_API_KEY=... OPENAI_API_KEY=... GEMINI_API_KEY=... DEEPSEEK_API_KEY=...
 
 ## Before a release
 
+`npm test -- pdf-layout` checks Markdown escaping, column order, running
+headers and footers, footnotes, and Korean line reflow. For an Obsidian check,
+convert a text PDF and a PDF with both OCR and image-only pages. Confirm the
+page links open the corresponding PDF pages and a second conversion preserves
+the existing note. In a test vault with MCP enabled, check `pdf_to_markdown`
+with its opt-in off and on, and with excluded source and destination paths.
+
 The literature suites (`npm test -- literature`) exercise Boolean grouping,
 provider wire requests, PubMed XML parsing, OpenAlex abstract reconstruction,
 identifier matching, conflicting provenance, paging, retries, partial failures,

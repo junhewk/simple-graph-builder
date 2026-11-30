@@ -29,6 +29,7 @@ import { LiteratureCredentialStore } from './literature/credentials';
 import { SettingsSecrets, getSecretStore } from './secrets';
 import { findLiteratureLabel } from './literature/labels';
 import type { LiteratureGraphContext } from './literature/types';
+import { isPdfFile, PdfArticleConverter } from './pdf/converter';
 
 export default class SimpleGraphBuilderPlugin extends Plugin {
 	settings: Settings;
@@ -39,6 +40,7 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 	querySource: ObsidianVaultSource;
 	/** Agent access: the local MCP server. */
 	mcp: McpController;
+	pdfConverter: PdfArticleConverter;
 	/** Where API keys and the agent token are kept: secret storage, or data.json on older Obsidian. */
 	secrets: SettingsSecrets = new SettingsSecrets(null);
 	/** Exclusion settings the query index was built under. */
@@ -82,6 +84,7 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 		this.querySource = new ObsidianVaultSource(this);
 		this.queryEngine = new QueryEngine(this.graphCache, this.querySource);
 		this.indexedExclusions = exclusionKey(this.settings);
+		this.pdfConverter = new PdfArticleConverter(this.app.vault);
 		this.mcp = new McpController(this);
 		this.literature = new LiteratureService();
 		this.literatureCredentials = new LiteratureCredentialStore(this.app);
@@ -132,6 +135,21 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 			name: 'Search graph and notes',
 			callback: () => void openSearchModal(this),
 		});
+
+		this.addCommand({
+			id: 'convert-pdf-to-markdown',
+			name: 'Convert PDF to Markdown',
+			checkCallback: checking => {
+				const file = this.app.workspace.getActiveFile();
+				if (!isPdfFile(file)) return false;
+				if (!checking) void this.convertPdf(file);
+				return true;
+			},
+		});
+		this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
+			if (isPdfFile(file)) menu.addItem(item => item.setTitle('Convert PDF to Markdown')
+				.setIcon('file-text').onClick(() => void this.convertPdf(file)));
+		}));
 
 		this.addCommand({
 			id: 'open-graph-view',
@@ -250,6 +268,20 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 			if (this.settings.mcpEnabled) void this.mcp.start();
 			void showReleaseNotesIfUpdated(this, this.freshInstall);
 		});
+	}
+
+	private async convertPdf(file: TFile): Promise<void> {
+		try {
+			const result = await this.pdfConverter.convert(file);
+			const missing = result.pagesWithoutText.length;
+			const warning = missing ? ` No extractable text on ${missing} of ${result.pages} pages.` : '';
+			new Notice(`Created ${result.note.name}.${warning}`);
+			await this.app.workspace.getLeaf('tab').openFile(result.note).catch(() => {
+				new Notice('The note was saved. Open it from the file explorer.');
+			});
+		} catch (error) {
+			new Notice(`Could not convert PDF. ${error instanceof Error ? error.message : String(error)}`);
+		}
 	}
 
 	/**

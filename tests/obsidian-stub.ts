@@ -95,3 +95,4 @@ export class FileSystemAdapter {
 }
 export class Component { load() { /* stub */ } unload() { /* stub */ } }
 export const MarkdownRenderer = { render: async () => undefined };
+export async function loadPdfJs(): Promise<unknown> { throw new Error('PDF.js requires Obsidian.'); }

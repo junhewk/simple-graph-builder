@@ -16,7 +16,7 @@ import type { GraphWriter } from './graph-writer';
 import type { ToolDefinition, ToolRegistry, ToolResult } from './protocol';
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-/** Adds to the graph and never removes; resubmitting the same result changes nothing. */
+/** Adds data without overwriting or removing it. */
 const ADDITIVE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 const ENTITY_TYPES_PARAM = {
@@ -213,11 +213,27 @@ export const WRITE_TOOL_DEFINITIONS: ToolDefinition[] = [
 	},
 ];
 
+const PDF_TOOL: ToolDefinition = {
+	name: 'pdf_to_markdown',
+	title: 'Convert a PDF article to Markdown',
+	description: 'Extract the text of a PDF already in this vault. Creates a Markdown note beside it with page links and returns the new note path and any pages without extractable text. Use only when the user asks to convert a PDF.',
+	inputSchema: {
+		type: 'object',
+		properties: { pdf: { type: 'string', description: 'Exact vault-relative path of the PDF, such as Papers/Study.pdf.' } },
+		required: ['pdf'],
+		additionalProperties: false,
+	},
+	annotations: ADDITIVE,
+};
+
 /**
- * The tools for an engine, plus the write tools while `writer` is enabled.
- * Checked per request, so turning writes off takes effect at once.
+ * The query tools and any write tools the user enabled. Permissions are checked per request.
  */
-export function createToolRegistry(engine: QueryEngine, writer?: GraphWriter): ToolRegistry {
+export function createToolRegistry(
+	engine: QueryEngine,
+	writer?: GraphWriter,
+	pdfConversion?: { enabled(): boolean; convert(path: string): Promise<unknown> },
+): ToolRegistry {
 	const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 		search: async args => {
 			await ready(engine);
@@ -264,12 +280,19 @@ export function createToolRegistry(engine: QueryEngine, writer?: GraphWriter): T
 	};
 
 	return {
-		list: () => (writer?.enabled ? [...TOOL_DEFINITIONS, ...WRITE_TOOL_DEFINITIONS] : TOOL_DEFINITIONS),
+		list: () => [
+			...TOOL_DEFINITIONS,
+			...(writer?.enabled ? WRITE_TOOL_DEFINITIONS : []),
+			...(pdfConversion?.enabled() ? [PDF_TOOL] : []),
+		],
 		call(name, rawArgs) {
 			const handler = Object.prototype.hasOwnProperty.call(handlers, name) ? handlers[name] : undefined;
 			if (handler) return run(() => handler(new Args(rawArgs)));
 			const write = Object.prototype.hasOwnProperty.call(writeHandlers, name) ? writeHandlers[name] : undefined;
 			if (write && writer?.enabled) return run(() => write(new Args(rawArgs), writer));
+			if (name === PDF_TOOL.name && pdfConversion?.enabled()) {
+				return run(() => pdfConversion.convert(new Args(rawArgs).string('pdf', true)));
+			}
 			return undefined;
 		},
 	};

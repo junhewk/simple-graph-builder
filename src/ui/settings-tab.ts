@@ -383,7 +383,7 @@ export class SettingsTab extends PluginSettingTab {
 			{
 				name: 'Enable agent access',
 				desc: mcp.supported
-					? 'Let AI agents search this vault and its graph, read-only, through a local server.'
+					? 'Let AI agents search this vault and its graph through a local server.'
 					: 'Agent access runs a local server, so it is available on desktop only.',
 				aliases: ['MCP', 'Claude Code', 'Codex', 'Claude Desktop'],
 				render: (setting: Setting) => {
@@ -417,6 +417,19 @@ export class SettingsTab extends PluginSettingTab {
 					setting.addToggle(toggle => {
 						toggle.setValue(this.plugin.settings.mcpGraphWrites).onChange(async value => {
 							this.plugin.settings.mcpGraphWrites = value;
+							await this.plugin.saveSettings();
+						});
+					});
+				},
+			},
+			{
+				name: 'Let agents convert PDFs to Markdown',
+				desc: 'Allow an agent to create a note beside a vault PDF when you ask. Reconnect the agent after changing this.',
+				visible: enabled,
+				render: (setting: Setting) => {
+					setting.addToggle(toggle => {
+						toggle.setValue(this.plugin.settings.mcpPdfConversion).onChange(async value => {
+							this.plugin.settings.mcpPdfConversion = value;
 							await this.plugin.saveSettings();
 						});
 					});

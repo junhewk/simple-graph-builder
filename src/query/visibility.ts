@@ -26,21 +26,22 @@ export function normalizeVaultPath(path: string): string {
 export function isQueryVisiblePath(ctx: VisibilityContext, rawPath: string): boolean {
 	if (typeof rawPath !== 'string' || !rawPath) return false;
 	const path = normalizeVaultPath(rawPath);
-	if (path.startsWith('/') || /^[a-z]:/i.test(path)) return false;
-
-	const segments = path.split('/');
-	if (segments.some(s => s === '' || s === '.' || s === '..')) return false;
-	// .obsidian, .trash, .git and friends
-	if (segments.some(s => s.startsWith('.'))) return false;
-	const configDir = normalizeVaultPath(ctx.configDir).replace(/\/+$/, '');
-	if (configDir && (path === configDir || path.startsWith(`${configDir}/`))) return false;
-
-	if (!path.toLowerCase().endsWith('.md')) return false;
-	if (!ctx.isMarkdownFile(path)) return false;
+	if (!isVaultContentPath(ctx.configDir, path) || !path.toLowerCase().endsWith('.md') || !ctx.isMarkdownFile(path)) return false;
 
 	// Fail closed: if the user asked to honour Obsidian's exclusions and they
 	// cannot be read, hide rather than guess.
 	return ctx.userExclusion(path) === 'ok';
+}
+
+/** Whether a normalized path points inside the vault's visible content. */
+export function isVaultContentPath(configDir: string, path: string): boolean {
+	if (path.startsWith('/') || /^[a-z]:/i.test(path)) return false;
+
+	const segments = path.split('/');
+	// .obsidian, .trash, .git and friends
+	if (segments.some(s => !s || s.startsWith('.'))) return false;
+	const config = normalizeVaultPath(configDir).replace(/\/+$/, '');
+	return !config || (path !== config && !path.startsWith(`${config}/`));
 }
 
 /**

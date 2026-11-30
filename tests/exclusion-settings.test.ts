@@ -121,7 +121,7 @@ async function main() {
 	const { vault } = ctx;
 	let modify: (file: TFile) => void = () => { throw new Error('modify hook missing'); };
 	ctx.plugin.app.vault.on = ((_event: string, callback: typeof modify) => { modify = callback; return {}; }) as never;
-	ctx.plugin.app.workspace = { onLayoutReady() {} } as never;
+	ctx.plugin.app.workspace = { onLayoutReady() {}, on() { return {}; } } as never;
 	const plugin = new SimpleGraphBuilderPlugin(ctx.plugin.app, { id: 'simple-graph-builder', dir: '.obsidian/plugins/simple-graph-builder' } as never);
 	plugin.loadData = ctx.plugin.loadData;
 	plugin.saveData = ctx.plugin.saveData;

@@ -69,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	mcpEnabled: false,
 	mcpPort: 27180,
 	mcpGraphWrites: false,
+	mcpPdfConversion: false,
 	mcpNodePath: 'node',
 	mcpToken: '',
 	showReleaseNotes: true,

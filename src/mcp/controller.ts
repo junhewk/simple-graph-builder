@@ -9,6 +9,9 @@
  */
 import { FileSystemAdapter } from 'obsidian';
 import type SimpleGraphBuilderPlugin from '../main';
+import { userExclusion } from '../analysis/exclusions';
+import { isPdfFile, PDF_CONVERSION_LIMITS } from '../pdf/converter';
+import { isVaultContentPath, normalizeVaultPath } from '../query/visibility';
 import { BRIDGE_FILENAME, BRIDGE_SOURCE } from './bridge';
 import { claudeCodeCommand, claudeDesktopConfig, codexConfig, endpointUrl } from './client-config';
 import { GraphWriter } from './graph-writer';
@@ -283,16 +286,41 @@ export class McpController {
 		const vaultName = this.plugin.app.vault.getName();
 		return new McpDispatcher(
 			{ name: 'simple-graph-builder', title: `Obsidian vault "${vaultName}"`, version: this.plugin.manifest.version },
-			createToolRegistry(engine, new GraphWriter(this.plugin, path => this.plugin.querySource.isVisible(path))),
+			createToolRegistry(engine, new GraphWriter(this.plugin, path => this.plugin.querySource.isVisible(path)), {
+				enabled: () => this.plugin.settings.mcpPdfConversion === true,
+				convert: path => this.convertPdf(path),
+			}),
 			() => {
 				const overview = engine.overview();
 				return buildInstructions(
 					vaultName,
 					{ notes: overview.notes.total, entities: overview.entities },
-					this.plugin.settings.mcpGraphWrites
+					this.plugin.settings.mcpGraphWrites,
+					this.plugin.settings.mcpPdfConversion,
 				);
 			}
 		);
+	}
+
+	private async convertPdf(rawPath: string) {
+		const { vault } = this.plugin.app;
+		const path = normalizeVaultPath(rawPath);
+		const allowed = (path: string) => isVaultContentPath(vault.configDir, normalizeVaultPath(path))
+			&& userExclusion(this.plugin, path).status === 'ok';
+		const unavailable = { error: 'PDF not found or outside agent access. Give the path relative to the vault.' };
+		if (!path.toLowerCase().endsWith('.pdf') || !allowed(path)) return unavailable;
+		const file = vault.getFileByPath(path) ?? vault.getFiles().find(file => normalizeVaultPath(file.path) === path);
+		if (!isPdfFile(file)) return unavailable;
+		const result = await this.plugin.pdfConverter.convert(file, (source, destination) => (
+			this.plugin.settings.mcpEnabled && this.plugin.settings.mcpPdfConversion === true
+			&& allowed(source) && allowed(destination)
+		));
+		return {
+			note: result.note.path,
+			pages: result.pages,
+			pages_without_text: result.pagesWithoutText,
+			limitations: PDF_CONVERSION_LIMITS,
+		};
 	}
 
 	private bridgeVaultPath(): string | null {
