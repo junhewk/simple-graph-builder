@@ -24,16 +24,18 @@ export function codexConfig(port: number, token: string): string {
 }
 
 /**
- * The `mcpServers` entry for claude_desktop_config.json. Built with
- * JSON.stringify so Windows backslashes in the bridge path come out escaped.
+ * The `mcpServers` entry for claude_desktop_config.json, for setups that
+ * cannot install the extension. The bridge connects through the local socket,
+ * so the file holds no token. Built with JSON.stringify so Windows backslashes
+ * in the paths come out escaped.
  */
-export function claudeDesktopConfig(nodePath: string, bridgePath: string, port: number, token: string): string {
+export function claudeDesktopConfig(nodePath: string, bridgePath: string, socketPath: string): string {
 	return JSON.stringify({
 		mcpServers: {
 			[SERVER_NAME]: {
 				command: nodePath || 'node',
 				args: [bridgePath],
-				env: { SGB_MCP_URL: endpointUrl(port), SGB_MCP_TOKEN: token },
+				env: { SGB_MCP_SOCKET: socketPath },
 			},
 		},
 	}, null, 2);

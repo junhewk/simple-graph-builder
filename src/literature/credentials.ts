@@ -1,9 +1,5 @@
 import type { LiteratureCredentials, LiteratureSource } from './types';
-
-interface SecretStore {
-	getSecret(id: string): string | null;
-	setSecret(id: string, value: string): void;
-}
+import { getSecretStore, type SecretStore } from '../secrets';
 
 /** Capability guard keeps the existing minimum Obsidian version supported. */
 export class LiteratureCredentialStore {
@@ -11,8 +7,7 @@ export class LiteratureCredentialStore {
 	private readonly secrets?: SecretStore;
 
 	constructor(app: unknown) {
-		const candidate = (app as { secretStorage?: SecretStore }).secretStorage;
-		if (candidate && typeof candidate.getSecret === 'function' && typeof candidate.setSecret === 'function') this.secrets = candidate;
+		this.secrets = getSecretStore(app) ?? undefined;
 	}
 
 	get persistent(): boolean { return !!this.secrets; }

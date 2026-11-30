@@ -28,6 +28,8 @@ export interface DataHost {
 	loadData(): Promise<unknown>;
 	saveData(data: unknown): Promise<void>;
 	settings?: Settings;
+	/** The settings without the keys kept in secret storage, when that differs from `settings`. */
+	settingsForDisk?(): Settings;
 }
 
 /**
@@ -66,7 +68,7 @@ export function updateData(host: DataHost, mutate: DataMutator): Promise<boolean
 /** The file a first write creates: the shape older versions expect to read. */
 function emptyData(host: DataHost): PluginData {
 	return {
-		settings: host.settings ?? DEFAULT_SETTINGS,
+		settings: host.settingsForDisk?.() ?? host.settings ?? DEFAULT_SETTINGS,
 		graph: { nodes: [], edges: [], version: GRAPH_SCHEMA_VERSION },
 		hashes: { hashes: [] },
 	};

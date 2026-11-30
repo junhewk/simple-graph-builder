@@ -15,7 +15,7 @@ import { ImportModal, RemoveImportModal } from './import-modal';
 import { rebuildImportGraph } from '../import/controller';
 import { canReadExternalFolders } from '../import/reader';
 import { parseExcludedPatterns, supportsNativeExclusions } from '../analysis/exclusions';
-import type { McpStatus } from '../mcp/controller';
+import type { LocalSocketStatus, McpStatus, TokenStorage } from '../mcp/controller';
 import { LiteratureSource, SOURCE_NAMES } from '../literature/types';
 
 const AUTOMATIC_CORRECTION_DESCRIPTION = 'While Obsidian is open, send short excerpts to the configured model at most once every 24 hours and apply supported relationship corrections. You can undo each correction.';
@@ -170,6 +170,13 @@ export class SettingsTab extends PluginSettingTab {
 			});
 
 		refreshWarning();
+	}
+
+	/** Appended to every API key description. */
+	private keyStorageNote(): string {
+		return this.plugin.secrets?.available
+			? 'Stored in Obsidian secret storage on this device, not in the vault.'
+			: 'Stored in this plugin\'s data.json in the vault. Obsidian 1.11.4 or later keeps it in secret storage instead.';
 	}
 
 	private configureApiKeySetting(setting: Setting, provider: ApiProvider): void {
@@ -416,8 +423,28 @@ export class SettingsTab extends PluginSettingTab {
 				},
 			},
 			{
+				name: 'Claude Desktop',
+				desc: 'Install as a Claude Desktop extension.',
+				aliases: ['Claude Desktop extension', 'mcpb'],
+				visible: enabled,
+				render: (setting: Setting) => {
+					const socket = mcp.localSocket;
+					setting.setDesc(describeLocalSocket(socket));
+					const ready = socket.state === 'running';
+					setting.addButton(button => button.setButtonText('Install').setCta().setDisabled(!ready)
+						.onClick(() => void this.installClaudeDesktopExtension()));
+					setting.addButton(button => button.setButtonText('Show file').setDisabled(!ready).onClick(() => {
+						try {
+							mcp.revealClaudeDesktopExtension();
+						} catch (e) {
+							new Notice(`Could not create the extension: ${e instanceof Error ? e.message : String(e)}`);
+						}
+					}));
+				},
+			},
+			{
 				name: 'Port',
-				desc: 'Change it if another app uses it, then copy the connection settings again.',
+				desc: 'For Claude Code and Codex. Change it if another app uses it, then copy their settings again.',
 				visible: enabled,
 				render: (setting: Setting) => {
 					setting.addText(text => {
@@ -433,14 +460,12 @@ export class SettingsTab extends PluginSettingTab {
 			},
 			{
 				name: 'Access token',
-				desc: mcp.tokenIsLocal
-					? 'Kept on this device, not synced. Regenerating disconnects every agent.'
-					: 'Kept in this plugin\'s data.json. Regenerating disconnects every agent.',
+				desc: `For Claude Code and Codex; Claude Desktop needs none. ${TOKEN_STORAGE_TEXT[mcp.tokenStorage]} Regenerating disconnects them.`,
 				visible: enabled,
 				render: (setting: Setting) => {
 					setting.addButton(button => button.setButtonText('Copy').onClick(() => copy(mcp.token(), 'Token')));
 					setting.addButton(button => button.setButtonText('Regenerate').onClick(() => {
-						new ConfirmModal(this.app, 'Regenerate the access token? Agents configured with the old one stop working until you paste the new settings.', async () => {
+						new ConfirmModal(this.app, 'Regenerate the access token? Claude Code and Codex stop working until you paste their new settings. Claude Desktop is not affected.', async () => {
 							await mcp.regenerateToken();
 							this.refreshSettings();
 						}).open();
@@ -464,8 +489,8 @@ export class SettingsTab extends PluginSettingTab {
 				},
 			},
 			{
-				name: 'Claude Desktop',
-				desc: 'Merge into claude_desktop_config.json, then restart Claude Desktop. Needs Node.js.',
+				name: 'Claude Desktop config file',
+				desc: 'Only if you cannot install extensions: merge into claude_desktop_config.json, then restart Claude Desktop. Needs Node.js.',
 				visible: enabled,
 				render: (setting: Setting) => {
 					const config = mcp.snippets().claudeDesktop;
@@ -478,7 +503,7 @@ export class SettingsTab extends PluginSettingTab {
 			},
 			{
 				name: 'Node.js executable',
-				desc: 'Full path to node, if Claude Desktop cannot find it (run "which node").',
+				desc: 'For the config file only: full path to node, if Claude Desktop cannot find it (run "which node").',
 				visible: enabled,
 				render: (setting: Setting) => {
 					setting.addText(text => {
@@ -490,6 +515,20 @@ export class SettingsTab extends PluginSettingTab {
 				},
 			},
 		];
+	}
+
+	/** Opening the file shows Claude Desktop's install dialog. */
+	private async installClaudeDesktopExtension(): Promise<void> {
+		try {
+			const { error } = await this.plugin.mcp.openClaudeDesktopExtension();
+			if (error) {
+				new Notice(`Could not open the extension in Claude Desktop (${error}). Is Claude Desktop installed? Choose Show file, then in Claude Desktop open Settings → Extensions → Advanced settings → Install extension.`, 15000);
+			} else {
+				new Notice('Opening in Claude Desktop. Choose Install there.', 8000);
+			}
+		} catch (e) {
+			new Notice(`Could not create the extension: ${e instanceof Error ? e.message : String(e)}`);
+		}
 	}
 
 	/**
@@ -676,7 +715,7 @@ export class SettingsTab extends PluginSettingTab {
 					},
 					...(['claude', 'openai', 'gemini', 'deepseek'] as ApiProvider[]).map(provider => ({
 						name: `${providerLabels[provider]} API key`,
-						desc: `API key used for ${providerLabels[provider]} requests.`,
+						desc: `API key used for ${providerLabels[provider]} requests. ${this.keyStorageNote()}`,
 						aliases: ['API key'],
 						visible: () => this.plugin.settings.apiProvider === provider,
 						render: (setting: Setting) => this.configureApiKeySetting(setting, provider),
@@ -913,7 +952,7 @@ export class SettingsTab extends PluginSettingTab {
 							},
 							{
 								name: 'Embedding API key',
-								desc: 'Leave blank to use the selected provider’s main API key.',
+								desc: `Leave blank to use the selected provider’s main API key. ${this.keyStorageNote()}`,
 								visible: () => this.plugin.settings.enableEmbeddings &&
 									this.plugin.settings.embeddingProvider !== 'ollama',
 								render: (setting: Setting) => {
@@ -1099,7 +1138,7 @@ export class SettingsTab extends PluginSettingTab {
 		this.providerSettingsEls.claude = containerEl.createDiv();
 		new Setting(this.providerSettingsEls.claude)
 			.setName('API key')
-			.setDesc('Claude key')
+			.setDesc(`Claude key. ${this.keyStorageNote()}`)
 			.addText(text => {
 				text
 					.setPlaceholder('Enter API key')
@@ -1125,7 +1164,7 @@ export class SettingsTab extends PluginSettingTab {
 		this.providerSettingsEls.openai = containerEl.createDiv();
 		new Setting(this.providerSettingsEls.openai)
 			.setName('API key')
-			.setDesc('Your OpenAI API key')
+			.setDesc(`Your OpenAI API key. ${this.keyStorageNote()}`)
 			.addText(text => {
 				text
 					.setPlaceholder('Enter API key')
@@ -1151,7 +1190,7 @@ export class SettingsTab extends PluginSettingTab {
 		this.providerSettingsEls.gemini = containerEl.createDiv();
 		new Setting(this.providerSettingsEls.gemini)
 			.setName('API key')
-			.setDesc('Gemini key')
+			.setDesc(`Gemini key. ${this.keyStorageNote()}`)
 			.addText(text => {
 				text
 					.setPlaceholder('Enter API key')
@@ -1177,7 +1216,7 @@ export class SettingsTab extends PluginSettingTab {
 		this.providerSettingsEls.deepseek = containerEl.createDiv();
 		new Setting(this.providerSettingsEls.deepseek)
 			.setName('API key')
-			.setDesc('Your DeepSeek API key')
+			.setDesc(`Your DeepSeek API key. ${this.keyStorageNote()}`)
 			.addText(text => {
 				text
 					.setPlaceholder('Enter API key')
@@ -1410,7 +1449,7 @@ export class SettingsTab extends PluginSettingTab {
 			if (embeddingProvider !== 'ollama') {
 				const keySetting = new Setting(containerEl)
 					.setName('Embedding API key')
-					.setDesc('API key for embeddings. Leave blank to use the main API key.')
+					.setDesc(`API key for embeddings. Leave blank to use the main API key. ${this.keyStorageNote()}`)
 					.addText(text => {
 						text
 							.setPlaceholder('Leave blank to use main key')
@@ -1933,6 +1972,23 @@ export class SettingsTab extends PluginSettingTab {
 /** "1 note", "1,204 notes". */
 function count(n: number, noun: string): string {
 	return `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+const TOKEN_STORAGE_TEXT: Record<TokenStorage, string> = {
+	secret: 'Kept in Obsidian secret storage on this device.',
+	local: 'Kept on this device, not synced.',
+	settings: 'Kept in this plugin\'s data.json.',
+};
+
+function describeLocalSocket(status: LocalSocketStatus): string {
+	switch (status.state) {
+		case 'running':
+			return 'Choose Install, then Install in Claude Desktop. No Node.js or config file needed. Keep Obsidian open while you use it.';
+		case 'error':
+			return status.message;
+		default:
+			return 'Starting…';
+	}
 }
 
 function describeMcpStatus(status: McpStatus): string {

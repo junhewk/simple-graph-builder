@@ -8,7 +8,20 @@ This plugin builds a lightweight knowledge graph from users' Obsidian notes usin
 
 ![Graph View](https://raw.githubusercontent.com/junhewk/simple-graph-builder/master/docs/graph-view.png)
 
-## What's new in 0.11.0
+## What's new in 0.11.1
+
+- **Connect Claude Desktop with one click.** In **Agent access**, choose
+  **Install** next to **Claude Desktop**, then **Install** in Claude Desktop.
+  Claude Desktop runs the extension with its own Node.js, so there is no
+  Node.js to install, no config file to edit and no token to copy. See
+  [how Claude Desktop connects](docs/AGENT_ACCESS.md#how-claude-desktop-connects).
+- **API keys stay out of the vault.** On Obsidian 1.11.4 or later, extraction
+  and embedding API keys and the agent token move from `data.json` to
+  Obsidian secret storage on each device, so they no longer travel with
+  sync, git or a shared vault. If you sync the vault, enter the keys once on
+  each other device.
+
+### In 0.11.0
 
 - **Correct a relationship in the graph.** Edit its verb, reverse its direction,
   or retract a source from the inspector. Each correction can be undone while
@@ -53,7 +66,7 @@ Traditional knowledge graphs often require complex schemas with dozens of entity
 - **Interactive graph view**: Search the graph in place, inspect and walk its relationships, focus on a neighborhood, find paths, and adjust appearance, forces and clusters live. Fast on graphs of thousands of nodes
 - **Advanced search**: Notes and entities ranked by text match plus graph proximity (Personalized PageRank, as in HippoRAG [6]), with an explanation for every result and no API calls
 - **Find more literature**: Develop editable PubMed/OpenAlex searches from explored concepts and paths, inspect citations and abstracts in Obsidian, and open articles externally
-- **Agent access (MCP)**: Let Claude Code, Claude Desktop or Codex search your vault and knowledge graph through a local, token-protected MCP server, and optionally build the graph with their own model instead of an API key
+- **Agent access (MCP)**: Let Claude Code, Claude Desktop or Codex search your vault and knowledge graph through a local MCP server, and optionally build the graph with their own model instead of an API key. Claude Desktop installs with one click and needs no Node.js
 - **med-lit import**: Bring a [med-lit-mcp](https://github.com/junhewk/med-lit-mcp) literature review (articles, wiki pages and its knowledge graph) into your vault, merged into your graph and kept up to date by re-importing
 - **Vault write-back** (opt-in): Mirror the graph into your vault as real Obsidian links, so it also appears in Obsidian's graph view, backlinks and properties
 - **Multiple LLM providers**: Claude, OpenAI, Gemini, DeepSeek, and local servers (Ollama, or anything OpenAI-compatible such as llama.cpp, LM Studio and vLLM), with reasoning-effort control
@@ -186,17 +199,20 @@ If [entity resolution](https://github.com/junhewk/simple-graph-builder/blob/mast
 
 ### If you version-control your vault
 
-Obsidian stores plugin settings — **including extraction and embedding API keys** — in
-`.obsidian/plugins/simple-graph-builder/data.json`, together with the graph
-itself. If your vault is a git repository, add this to your `.gitignore`:
+The plugin stores its settings and the graph in
+`.obsidian/plugins/simple-graph-builder/data.json`. On Obsidian 1.11.4 or later,
+extraction and embedding API keys are not in that file: they are kept in
+Obsidian secret storage on each device. On older versions they are in it. If
+your vault is a git repository, add this to your `.gitignore`:
 
 ```gitignore
 .obsidian/plugins/simple-graph-builder/data.json
 ```
 
-Pushing that file to a public repository publishes your keys in plaintext, and
-deleting it later does not help — git keeps the history. If it has already been
-pushed, revoke the key at your provider's console and issue a new one.
+On older Obsidian, pushing that file to a public repository publishes your
+keys in plaintext, and deleting it later does not help — git keeps the
+history. If it has already been pushed, revoke the key at your provider's
+console and issue a new one.
 
 Literature keys use Obsidian secret storage where available and session memory
 on older versions. They are not written to `data.json` or included in a copied

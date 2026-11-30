@@ -26,6 +26,7 @@ import { ImportModal } from './ui/import-modal';
 import { LiteratureView, LITERATURE_VIEW_TYPE } from './ui/literature-view';
 import { LiteratureService } from './literature/service';
 import { LiteratureCredentialStore } from './literature/credentials';
+import { SettingsSecrets, getSecretStore } from './secrets';
 import { findLiteratureLabel } from './literature/labels';
 import type { LiteratureGraphContext } from './literature/types';
 
@@ -38,6 +39,8 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 	querySource: ObsidianVaultSource;
 	/** Agent access: the local MCP server. */
 	mcp: McpController;
+	/** Where API keys and the agent token are kept: secret storage, or data.json on older Obsidian. */
+	secrets: SettingsSecrets = new SettingsSecrets(null);
 	/** Exclusion settings the query index was built under. */
 	private indexedExclusions = '';
 	/** No settings were stored before this load: nothing to announce. */
@@ -448,18 +451,31 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 		const { settings, changed, notes } = migrateSettings(this.settings, storedVersion);
 		this.settings = settings;
 
-		if (changed) {
+		this.secrets = new SettingsSecrets(getSecretStore(this.app));
+		const movedKeys = this.secrets.load(this.settings);
+		if (movedKeys) notes.push(`${movedKeys} API key(s) moved from data.json to secret storage`);
+
+		if (changed || movedKeys) {
 			if (notes.length) {
 				console.debug('[simple-graph-builder] Migrated settings:', notes.join('; '));
 			}
 			await this.saveSettings();
 		}
+		if (movedKeys && !this.freshInstall) {
+			new Notice('Simple Graph Builder now keeps API keys in Obsidian secret storage on this device, not in the vault. If you sync this vault, enter them once on each other device.', 15000);
+		}
+	}
+
+	/** The settings as data.json holds them: without the keys secret storage keeps. */
+	settingsForDisk(): Settings {
+		return this.secrets.forDisk(this.settings);
 	}
 
 	async saveSettings() {
+		this.secrets.save(this.settings);
 		// Only the settings key: the graph and hash records are other writers'.
 		await updateData(this, data => {
-			data.settings = this.settings;
+			data.settings = this.settingsForDisk();
 		});
 		this.backgroundRelationshipReview?.updateSettings();
 

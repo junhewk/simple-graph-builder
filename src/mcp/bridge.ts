@@ -1,12 +1,20 @@
 /**
- * Source of `mcp-bridge.cjs`, which the plugin writes into its own folder when
- * Agent access is on.
+ * The stdio server Claude Desktop runs, which forwards to the plugin.
  *
  * Claude Desktop only launches stdio servers. The bridge is that stdio server:
  * it reads newline-delimited JSON-RPC on stdin, POSTs each message to the
- * plugin's local HTTP endpoint, and writes the reply to stdout. It carries no
- * logic of its own and depends on nothing but node, so it never needs
- * updating separately from the plugin.
+ * plugin, and writes the reply to stdout. It carries no logic of its own and
+ * depends on nothing but node's `http`.
+ *
+ * It ships two ways. The Claude Desktop extension (mcpb.ts) bundles it, and
+ * Claude Desktop runs it with its own Node.js. The config-file setup runs
+ * `mcp-bridge.cjs`, which the plugin writes into its own folder, with the
+ * system's Node.js. Either way it connects through the local socket named in
+ * SGB_MCP_SOCKET. Config files written before 0.11.1 give SGB_MCP_URL and
+ * SGB_MCP_TOKEN instead, and that still works.
+ *
+ * An installed extension keeps its own copy, so a change here reaches it only
+ * when the extension is installed again. Keep it small and stable.
  */
 export const BRIDGE_FILENAME = 'mcp-bridge.cjs';
 
@@ -15,8 +23,12 @@ export const BRIDGE_SOURCE = String.raw`#!/usr/bin/env node
 'use strict';
 const http = require('http');
 
+const socketPath = process.env.SGB_MCP_SOCKET || '';
 const url = new URL(process.env.SGB_MCP_URL || 'http://127.0.0.1:27180/mcp');
 const token = process.env.SGB_MCP_TOKEN || '';
+const target = socketPath
+	? { socketPath: socketPath, path: '/mcp' }
+	: { hostname: url.hostname, port: url.port, path: url.pathname };
 const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
 
 let buffer = '';
@@ -60,8 +72,9 @@ function forward(line) {
 	const headers = {
 		'content-type': 'application/json',
 		accept: 'application/json, text/event-stream',
-		authorization: 'Bearer ' + token,
 	};
+	// The socket needs no token: its folder is private to this user.
+	if (!socketPath) headers.authorization = 'Bearer ' + token;
 	const meta = message && message.params && message.params._meta;
 	const version = meta && meta[META_VERSION];
 	if (typeof version === 'string') {
@@ -78,7 +91,7 @@ function forward(line) {
 		if (ended && pending === 0) process.exit(0);
 	};
 	const request = http.request(
-		{ hostname: url.hostname, port: url.port, path: url.pathname, method: 'POST', headers },
+		Object.assign({ method: 'POST', headers: headers }, target),
 		(response) => {
 			let data = '';
 			response.setEncoding('utf8');

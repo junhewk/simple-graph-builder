@@ -24,7 +24,7 @@ the row, as Obsidian's own settings do.
 
 ## API Configuration
 - **API Provider**: Choose between Claude, OpenAI, Gemini, DeepSeek, or Ollama (local)
-- **API Key**: Stored per provider, so switching providers never sends one provider's key to another. Not needed for a local server unless it was started with `--api-key`.
+- **API Key**: Stored per provider, so switching providers never sends one provider's key to another. Not needed for a local server unless it was started with `--api-key`. On Obsidian 1.11.4 or later, keys are kept in Obsidian secret storage on this device, encrypted with the system keychain where available, and not in `data.json`; so they do not sync with the vault, and each device needs its own. Keys saved by earlier versions move there on first load. On older Obsidian they stay in `data.json`.
 - **Server API** (local only): Which API the local server speaks — *Ollama* (`/api/chat`) or *OpenAI-compatible* (`/v1/chat/completions`). Use OpenAI-compatible for llama.cpp's `llama-server`, LM Studio, vLLM and similar; set **Host** to the base address without the `/v1` suffix.
 - **Model**: Select or enter a custom model name
 
@@ -88,7 +88,7 @@ Enable embedding-based entity resolution for intelligent deduplication:
 - **Embedding provider**: OpenAI, Gemini, or a local server — chosen independently of the chat provider, so a local chat model does not force local embeddings
 - **Embedding server API** (local only): *Ollama* (`/api/embed`) or *OpenAI-compatible* (`/v1/embeddings`), set separately from the chat provider's API
 - **Embedding server host** (local only): leave blank to reuse the chat provider's host; set it when embeddings run elsewhere
-- **Embedding API key**: Separate key for embedding API calls
+- **Embedding API key**: Separate key for embedding API calls, kept like the API key above
 - **Embedding model**:
   - OpenAI: `text-embedding-3-small` (1536 dims), `text-embedding-3-large` (3072 dims)
   - Gemini: `gemini-embedding-001` (768 / 1536 / 3072 dims)

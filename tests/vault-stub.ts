@@ -13,6 +13,7 @@ import { GraphCache } from '../src/graph/cache';
 import { WriteGuard } from '../src/sync/write-guard';
 import { stripFrontmatter } from '../src/sync/note-content';
 import { DEFAULT_SETTINGS } from '../src/settings';
+import { SettingsSecrets } from '../src/secrets';
 import type { Settings } from '../src/types';
 import type SimpleGraphBuilderPlugin from '../src/main';
 
@@ -223,6 +224,12 @@ export function fakeSyncPlugin(settings: Partial<Settings> = {}, initialData?: R
 			},
 		},
 	};
+
+	// The real plugin's saveSettings writes settingsForDisk(); no secret storage here.
+	Object.assign(plugin, {
+		secrets: new SettingsSecrets(null),
+		settingsForDisk(this: { secrets: SettingsSecrets; settings: Settings }) { return this.secrets.forDisk(this.settings); },
+	});
 
 	// GraphCache only needs loadData/saveData; the same object serves both roles.
 	const graphCache = new GraphCache(plugin as never);

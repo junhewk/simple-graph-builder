@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.1 - One-click Claude Desktop setup and API keys out of the vault
+
+- **Install for Claude Desktop with one click.** In **Agent access**, choose
+  **Install** next to **Claude Desktop**, then **Install** in Claude Desktop.
+  The plugin writes a Claude Desktop extension for the vault and opens it.
+  Claude Desktop runs it with its own Node.js, so Node.js and editing
+  `claude_desktop_config.json` are no longer needed.
+- **No token for Claude Desktop.** The extension connects through a local
+  socket that only your user account can open, so it holds no token and keeps
+  working after you regenerate the token or change the port. The config-file
+  setup, still there for when extensions are turned off, uses the same socket.
+  Entries copied from earlier versions keep working.
+- **API keys leave `data.json`.** On Obsidian 1.11.4 or later, extraction and
+  embedding API keys and the agent access token move to Obsidian secret
+  storage on first load, encrypted with the system keychain where available.
+  They no longer travel with the vault through sync, git or a copied vault.
+  If you sync the vault, enter the keys once on each other device. Older
+  Obsidian versions keep them in `data.json` as before.
+
+See [How Claude Desktop connects](docs/AGENT_ACCESS.md#how-claude-desktop-connects).
+
 ## 0.11.0 - Relationship review and correction
 
 - **Review and correct a relationship from the graph.** Choose a source note

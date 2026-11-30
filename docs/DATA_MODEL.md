@@ -83,11 +83,20 @@ Everything stays in your vault, in the plugin folder
 
 | File | What it holds |
 |---|---|
-| `data.json` | Settings (including API keys); the graph: entities and their relationships; and an analysis record for each analyzed note, a hash of its text that lets analysis skip unchanged notes. Note nodes and their `mentions` / `links to` edges are not stored; they are rebuilt from your notes and Obsidian's link index on every load |
+| `data.json` | Settings (API keys only on Obsidian before 1.11.4; later versions keep them in secret storage, below); the graph: entities and their relationships; and an analysis record for each analyzed note, a hash of its text that lets analysis skip unchanged notes. Note nodes and their `mentions` / `links to` edges are not stored; they are rebuilt from your notes and Obsidian's link index on every load |
 | `embeddings.bin` | Entity embeddings, if [entity resolution](SETTINGS.md#entity-resolution-opt-in) is on |
 | `graph-layout.json` | Where each node sits in the [graph view](GRAPH_VIEW.md#layout) |
 | `med-lit/` | A copy of each [imported med-lit project](MED_LIT_IMPORT.md)'s graph |
-| `mcp-bridge.cjs` | The bridge script for Claude Desktop, if [agent access](AGENT_ACCESS.md) is on |
+| `mcp-bridge.cjs` | The bridge script for Claude Desktop's config-file setup, if [agent access](AGENT_ACCESS.md) is on |
+
+Outside the vault, on each device:
+
+- **Obsidian secret storage** holds the extraction and embedding API keys and
+  the agent access token (Obsidian 1.11.4 or later). It is per device and
+  never synced.
+- **`~/.simple-graph-builder/`**, created when agent access is on, holds the
+  socket Claude Desktop connects through and the Claude Desktop extension
+  file. Neither contains a key or token.
 
 If your vault is in git, keep `data.json` out of it; see
 [Privacy](https://github.com/junhewk/simple-graph-builder#privacy).

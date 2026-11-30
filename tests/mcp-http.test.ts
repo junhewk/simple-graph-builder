@@ -9,13 +9,15 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { spawn } from 'child_process';
+import * as net from 'net';
+import { spawn, spawnSync } from 'child_process';
 import { McpHttpServer, MAX_BODY_BYTES } from '../src/mcp/server';
 import { McpDispatcher } from '../src/mcp/protocol';
 import { createToolRegistry } from '../src/mcp/tools';
 import { buildInstructions } from '../src/mcp/instructions';
 import { BRIDGE_SOURCE } from '../src/mcp/bridge';
 import { claudeCodeCommand, claudeDesktopConfig, codexConfig } from '../src/mcp/client-config';
+import { clearStaleSocket, localPaths, preparePrivateDir, removeSocket } from '../src/mcp/local-socket';
 import { QueryEngine } from '../src/query/engine';
 import { graph, source } from './query-fixture';
 
@@ -123,9 +125,11 @@ function request(port: number, options: { method?: string; path?: string; header
 	const cc = claudeCodeCommand(port, token);
 	check('Claude Code command', cc === `claude mcp add --transport http --scope user obsidian-graph http://127.0.0.1:${port}/mcp --header "Authorization: Bearer ${token}"`);
 	check('Codex config', codexConfig(port, token).includes(`url = "http://127.0.0.1:${port}/mcp"`) && codexConfig(port, token).includes(`"Authorization" = "Bearer ${token}"`));
-	const desktop = JSON.parse(claudeDesktopConfig('node', 'C:\\Vault\\.obsidian\\plugins\\sgb\\mcp-bridge.cjs', port, token));
+	const pipe = '\\\\.\\pipe\\simple-graph-builder-0123456789abcd';
+	const desktop = JSON.parse(claudeDesktopConfig('node', 'C:\\Vault\\.obsidian\\plugins\\sgb\\mcp-bridge.cjs', pipe));
 	check('Claude Desktop config escapes Windows paths', desktop.mcpServers['obsidian-graph'].args[0] === 'C:\\Vault\\.obsidian\\plugins\\sgb\\mcp-bridge.cjs');
-	check('Claude Desktop config passes URL and token via env', desktop.mcpServers['obsidian-graph'].env.SGB_MCP_TOKEN === token);
+	check('Claude Desktop config names the socket', desktop.mcpServers['obsidian-graph'].env.SGB_MCP_SOCKET === pipe);
+	check('Claude Desktop config holds no token', JSON.stringify(desktop).indexOf(token) === -1 && desktop.mcpServers['obsidian-graph'].env.SGB_MCP_TOKEN === undefined);
 
 	// --- the stdio bridge ---
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sgb-bridge-'));
@@ -172,6 +176,74 @@ function request(port: number, options: { method?: string; path?: string; header
 
 	const offline = await runBridge(env, [{ jsonrpc: '2.0', id: 7, method: 'ping' }]) as any[];
 	check('bridge: says Obsidian is not running', offline[0]?.id === 7 && /Obsidian is not running/.test(offline[0]?.error?.message), JSON.stringify(offline));
+
+	// --- the local socket Claude Desktop uses: no token, guarded by the folder ---
+	const privateDir = path.join(dir, 'private');
+	fs.mkdirSync(privateDir, { mode: 0o755 });
+	preparePrivateDir(fs as never, os as never, privateDir);
+	check('private folder is closed to other users', (fs.statSync(privateDir).mode & 0o077) === 0, (fs.statSync(privateDir).mode & 0o777).toString(8));
+	const linked = path.join(dir, 'linked');
+	fs.symlinkSync(privateDir, linked);
+	let refusedLink = false;
+	try { preparePrivateDir(fs as never, os as never, linked); } catch { refusedLink = true; }
+	check('a symlinked folder is refused', refusedLink);
+
+	const socketPath = path.join(privateDir, 'vault.sock');
+	const socketServer = new McpHttpServer({ http: http as never, socketPath, dispatcher });
+	await socketServer.start();
+	const overSocket = (headers: Record<string, string>, body: string, method = 'POST') => new Promise<Response>((resolve, reject) => {
+		const req = http.request({ socketPath, path: '/mcp', method, headers }, res => {
+			let text = '';
+			res.setEncoding('utf8');
+			res.on('data', d => { text += d; });
+			res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: text }));
+		});
+		req.on('error', reject);
+		req.end(body);
+	});
+	const ping = '{"jsonrpc":"2.0","id":1,"method":"ping"}';
+	check('socket: no token needed', (await overSocket({ 'content-type': 'application/json' }, ping)).status === 200);
+	check('socket: any Origin refused', (await overSocket({ 'content-type': 'application/json', origin: 'http://localhost' }, ping)).status === 403);
+	check('socket: POST only', (await overSocket({}, '', 'GET')).status === 405);
+	check('socket: JSON only', (await overSocket({ 'content-type': 'text/plain' }, ping)).status === 415);
+
+	const socketEnv = { SGB_MCP_SOCKET: socketPath, SGB_MCP_URL: '', SGB_MCP_TOKEN: '' };
+	const viaSocket = await runBridge(socketEnv, [
+		{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } },
+		{ jsonrpc: '2.0', method: 'notifications/initialized' },
+		{ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_entity', arguments: { entity: 'Transformer' } } },
+	]) as any[];
+	check('bridge over socket: initialize answered', viaSocket.find(r => r.id === 1)?.result?.serverInfo?.name === 'simple-graph-builder', JSON.stringify(viaSocket).slice(0, 200));
+	check('bridge over socket: tool call answered', viaSocket.find(r => r.id === 2)?.result?.structuredContent?.id === 'concept:transformer');
+
+	let liveCode = '';
+	try { await clearStaleSocket(fs as never, net as never, socketPath); } catch (e: any) { liveCode = e.code; }
+	check('a live socket is left alone and reported in use', liveCode === 'EADDRINUSE' && fs.existsSync(socketPath), liveCode);
+
+	await socketServer.stop();
+	removeSocket(fs as never, socketPath);
+	check('socket file removed after stop', !fs.existsSync(socketPath));
+	const socketOffline = await runBridge(socketEnv, [{ jsonrpc: '2.0', id: 8, method: 'ping' }]) as any[];
+	check('bridge over socket: says Obsidian is not running', socketOffline[0]?.id === 8 && /Obsidian is not running/.test(socketOffline[0]?.error?.message), JSON.stringify(socketOffline));
+
+	// A crash leaves the socket file behind; the next start clears it.
+	const crashed = spawnSync(process.execPath, ['-e', `require('net').createServer().listen(${JSON.stringify(socketPath)}, () => process.kill(process.pid, 'SIGKILL'))`]);
+	check('crash leaves a stale socket', crashed.signal === 'SIGKILL' && fs.existsSync(socketPath), String(crashed.signal));
+	await clearStaleSocket(fs as never, net as never, socketPath);
+	check('stale socket cleared', !fs.existsSync(socketPath));
+	const restarted = new McpHttpServer({ http: http as never, socketPath, dispatcher });
+	await restarted.start();
+	check('listens again after a crash', (await overSocket({ 'content-type': 'application/json' }, ping)).status === 200);
+	await restarted.stop();
+	removeSocket(fs as never, socketPath);
+
+	const fakeOs = (platform: string) => ({ homedir: () => platform === 'win32' ? 'C:\\Users\\kim' : '/Users/kim', platform: () => platform, userInfo: () => ({ uid: 501 }) });
+	const mac = localPaths(fakeOs('darwin'), path.posix, '/Users/kim/Notes');
+	check('macOS socket in the private home folder', mac.socketPath === `/Users/kim/.simple-graph-builder/${mac.vaultId}.sock` && mac.vaultId.length === 14, mac.socketPath);
+	check('socket path fits the Unix limit', Buffer.byteLength(mac.socketPath) < 104);
+	const win = localPaths(fakeOs('win32'), path.win32, 'C:\\Users\\kim\\Notes');
+	check('Windows uses a named pipe', win.socketPath === `\\\\.\\pipe\\simple-graph-builder-${win.vaultId}`, win.socketPath);
+	check('each vault gets its own socket', localPaths(fakeOs('darwin'), path.posix, '/Users/kim/Other').socketPath !== mac.socketPath);
 
 	fs.rmSync(dir, { recursive: true, force: true });
 	console.log(fail ? `\n${fail} FAILURES` : '\nall pass');

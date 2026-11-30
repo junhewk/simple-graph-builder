@@ -1,11 +1,15 @@
 /**
  * Local Streamable HTTP endpoint for MCP.
  *
- * Listens on 127.0.0.1 only, and every request must carry the bearer token.
- * Host and Origin are checked against the loopback address, so a web page
- * cannot reach the server by DNS rebinding. Only POST with a JSON body is
- * accepted and no CORS headers are sent, so a browser cannot make a request
+ * Over TCP it listens on 127.0.0.1 only, and every request must carry the
+ * bearer token. Host and Origin are checked against the loopback address, so a
+ * web page cannot reach the server by DNS rebinding. Only POST with a JSON body
+ * is accepted and no CORS headers are sent, so a browser cannot make a request
  * the server will act on.
+ *
+ * Over a local socket (for Claude Desktop) there is no token: only processes
+ * that can open the socket file reach the server, and browsers cannot open
+ * sockets. See local-socket.ts. A request carrying an Origin is still refused.
  *
  * Node's `http` module is injected rather than imported: Obsidian's review
  * rules forbid Node imports in plugins that also run on mobile, and tests
@@ -37,6 +41,7 @@ export interface OutgoingResponse {
 
 export interface HttpServer {
 	listen(port: number, host: string, callback: () => void): unknown;
+	listen(path: string, callback: () => void): unknown;
 	close(callback?: (err?: Error) => void): unknown;
 	on(event: 'error', listener: (err: Error & { code?: string }) => void): unknown;
 	on(event: 'connection', listener: (socket: Socket) => void): unknown;
@@ -48,13 +53,21 @@ interface Socket {
 	on(event: 'close', listener: () => void): unknown;
 }
 
-export interface McpServerOptions {
+export type McpServerOptions = {
 	http: HttpModule;
-	port: number;
-	/** Read per request, so a regenerated token takes effect immediately. */
-	token: () => string;
 	dispatcher: McpDispatcher;
-}
+} & (
+	| {
+		/** TCP on 127.0.0.1; 0 picks a free port. */
+		port: number;
+		/** Read per request, so a regenerated token takes effect immediately. */
+		token: () => string;
+	}
+	| {
+		/** A Unix domain socket or Windows named pipe, guarded by its permissions instead of a token. */
+		socketPath: string;
+	}
+);
 
 export class McpHttpServer {
 	private server: HttpServer | null = null;
@@ -71,7 +84,7 @@ export class McpHttpServer {
 		return this.server !== null;
 	}
 
-	/** Resolves with the bound port; rejects with the listen error (e.g. EADDRINUSE). */
+	/** Resolves with the bound port (0 on a socket); rejects with the listen error (e.g. EADDRINUSE). */
 	start(): Promise<number> {
 		if (this.server) return Promise.resolve(this.boundPort);
 		const server = this.options.http.createServer((req, res) => void this.handle(req, res));
@@ -85,9 +98,17 @@ export class McpHttpServer {
 				if (this.server === server) return;
 				reject(err);
 			});
-			server.listen(this.options.port, '127.0.0.1', () => {
+			const options = this.options;
+			if ('socketPath' in options) {
+				server.listen(options.socketPath, () => {
+					this.server = server;
+					resolve(0);
+				});
+				return;
+			}
+			server.listen(options.port, '127.0.0.1', () => {
 				const address = server.address();
-				this.boundPort = typeof address === 'object' && address ? address.port : this.options.port;
+				this.boundPort = typeof address === 'object' && address ? address.port : options.port;
 				this.server = server;
 				resolve(this.boundPort);
 			});
@@ -111,21 +132,27 @@ export class McpHttpServer {
 			const path = (req.url ?? '').split('?')[0];
 			if (path !== MCP_PATH) return send(res, 404, { error: `Not found. The MCP endpoint is ${MCP_PATH}.` });
 
-			// DNS rebinding: a hostile page resolving its own name to 127.0.0.1
-			// still sends its own Host and Origin.
-			const allowedHosts = [`127.0.0.1:${this.boundPort}`, `localhost:${this.boundPort}`];
-			const host = first(req.headers.host);
-			if (!host || !allowedHosts.includes(host.toLowerCase())) return sendRpcError(res, 403, 'Forbidden host.');
+			const overSocket = 'socketPath' in this.options;
 			const origin = first(req.headers.origin);
-			if (origin !== undefined && !allowedHosts.some(h => origin.toLowerCase() === `http://${h}`)) {
-				return sendRpcError(res, 403, 'Forbidden origin.');
+			if (overSocket) {
+				// Nothing that sends an Origin, which is to say a browser, belongs here.
+				if (origin !== undefined) return sendRpcError(res, 403, 'Forbidden origin.');
+			} else {
+				// DNS rebinding: a hostile page resolving its own name to 127.0.0.1
+				// still sends its own Host and Origin.
+				const allowedHosts = [`127.0.0.1:${this.boundPort}`, `localhost:${this.boundPort}`];
+				const host = first(req.headers.host);
+				if (!host || !allowedHosts.includes(host.toLowerCase())) return sendRpcError(res, 403, 'Forbidden host.');
+				if (origin !== undefined && !allowedHosts.some(h => origin.toLowerCase() === `http://${h}`)) {
+					return sendRpcError(res, 403, 'Forbidden origin.');
+				}
 			}
 
 			if (req.method !== 'POST') {
 				return send(res, 405, { error: 'Only POST is supported.' }, { Allow: 'POST' });
 			}
 
-			if (!this.authorized(first(req.headers.authorization))) {
+			if (!overSocket && !this.authorized(first(req.headers.authorization))) {
 				return sendRpcError(res, 401,
 					'Missing or wrong bearer token. Copy the connection settings again from Simple Graph Builder → Agent access.');
 			}
@@ -157,6 +184,7 @@ export class McpHttpServer {
 	}
 
 	private authorized(header: string | undefined): boolean {
+		if (!('token' in this.options)) return false;
 		const expected = this.options.token();
 		if (!expected || !header) return false;
 		const match = /^Bearer\s+(.+)$/i.exec(header.trim());

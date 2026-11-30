@@ -1,19 +1,28 @@
 /**
- * Agent access: owns the MCP server's lifecycle, its token, and the Claude
- * Desktop bridge file. The settings tab reads status and connection snippets
- * from here.
+ * Agent access: owns the MCP server's lifecycle, its token, the local socket
+ * for Claude Desktop, and the files Claude Desktop runs. The settings tab
+ * reads status and connection snippets from here.
+ *
+ * Two listeners share one dispatcher: TCP on 127.0.0.1 with a bearer token,
+ * for Claude Code and Codex; and a local socket with no token, for Claude
+ * Desktop's bridge (see local-socket.ts). Either can fail without the other.
  */
-import { FileSystemAdapter, Platform } from 'obsidian';
+import { FileSystemAdapter } from 'obsidian';
 import type SimpleGraphBuilderPlugin from '../main';
 import { BRIDGE_FILENAME, BRIDGE_SOURCE } from './bridge';
 import { claudeCodeCommand, claudeDesktopConfig, codexConfig, endpointUrl } from './client-config';
 import { GraphWriter } from './graph-writer';
 import { buildInstructions } from './instructions';
+import { clearStaleSocket, localPaths, preparePrivateDir, removeSocket, type LocalPaths } from './local-socket';
+import { buildMcpb, mcpbFileName } from './mcpb';
+import { loadDesktopNode, type DesktopNode } from './node-env';
 import { McpDispatcher } from './protocol';
-import { HttpModule, McpHttpServer } from './server';
+import { McpHttpServer } from './server';
 import { createToolRegistry } from './tools';
 
+/** Per-device local storage, used before secret storage existed. */
 const TOKEN_STORAGE_KEY = 'simple-graph-builder-mcp-token';
+const TOKEN_SECRET_ID = 'simple-graph-builder-mcp-token';
 
 export type McpStatus =
 	| { state: 'off' }
@@ -21,6 +30,15 @@ export type McpStatus =
 	| { state: 'starting' }
 	| { state: 'running'; port: number }
 	| { state: 'error'; message: string };
+
+export type LocalSocketStatus =
+	| { state: 'off' }
+	| { state: 'starting' }
+	| { state: 'running'; path: string }
+	| { state: 'error'; message: string };
+
+/** Where the token is kept, for the settings page to say so. */
+export type TokenStorage = 'secret' | 'local' | 'settings';
 
 export interface ConnectionSnippets {
 	url: string;
@@ -31,7 +49,11 @@ export interface ConnectionSnippets {
 
 export class McpController {
 	private server: McpHttpServer | null = null;
+	private socketServer: McpHttpServer | null = null;
 	private current: McpStatus = { state: 'off' };
+	private socketCurrent: LocalSocketStatus = { state: 'off' };
+	/** The server reads the token per request; decrypting it each time is wasted work. */
+	private cachedToken = '';
 
 	constructor(private readonly plugin: SimpleGraphBuilderPlugin) {}
 
@@ -39,59 +61,66 @@ export class McpController {
 		return this.current;
 	}
 
+	/** The Claude Desktop connection. */
+	get localSocket(): LocalSocketStatus {
+		return this.socketCurrent;
+	}
+
 	get supported(): boolean {
-		return loadNodeHttp() !== null;
+		return loadDesktopNode() !== null;
 	}
 
 	async start(): Promise<void> {
-		if (this.server?.running) return;
-		const http = loadNodeHttp();
-		if (!http) {
-			this.set({ state: 'unsupported' });
+		if (this.server?.running && this.socketServer?.running) return;
+		const node = loadDesktopNode();
+		if (!node) {
+			this.current = { state: 'unsupported' };
 			return;
 		}
-		this.set({ state: 'starting' });
 
 		const engine = this.plugin.queryEngine;
-		const vaultName = this.plugin.app.vault.getName();
-		const dispatcher = new McpDispatcher(
-			{ name: 'simple-graph-builder', title: `Obsidian vault "${vaultName}"`, version: this.plugin.manifest.version },
-			createToolRegistry(engine, new GraphWriter(this.plugin, path => this.plugin.querySource.isVisible(path))),
-			() => {
-				const overview = engine.overview();
-				return buildInstructions(
-					vaultName,
-					{ notes: overview.notes.total, entities: overview.entities },
-					this.plugin.settings.mcpGraphWrites
-				);
-			}
-		);
+		const dispatcher = this.createDispatcher();
 		this.token(); // make sure one exists before anything can connect
-		const server = new McpHttpServer({ http, port: this.plugin.settings.mcpPort, token: () => this.token(), dispatcher });
 
-		try {
-			const port = await server.start();
-			this.server = server;
-			this.set({ state: 'running', port });
-			// Index up front so the first agent query is not the one that waits.
-			void engine.ensureIndexed();
-			await this.writeBridge();
-		} catch (e) {
-			const code = (e as { code?: string }).code;
-			this.set({
-				state: 'error',
-				message: code === 'EADDRINUSE'
-					? `Port ${this.plugin.settings.mcpPort} is in use (another vault or app?). Pick another port.`
-					: `Could not start: ${e instanceof Error ? e.message : String(e)}`,
-			});
+		if (!this.server?.running) {
+			this.current = { state: 'starting' };
+			const server = new McpHttpServer({ http: node.http, port: this.plugin.settings.mcpPort, token: () => this.token(), dispatcher });
+			try {
+				const port = await server.start();
+				this.server = server;
+				this.current = { state: 'running', port };
+			} catch (e) {
+				const code = (e as { code?: string }).code;
+				this.current = {
+					state: 'error',
+					message: code === 'EADDRINUSE'
+						? `Port ${this.plugin.settings.mcpPort} is in use (another vault or app?). Pick another port.`
+						: `Could not start: ${e instanceof Error ? e.message : String(e)}`,
+				};
+			}
 		}
+
+		if (!this.socketServer?.running) await this.startLocalSocket(node, dispatcher);
+
+		// Index up front so the first agent query is not the one that waits.
+		void engine.ensureIndexed();
+		await this.writeBridge();
 	}
 
 	async stop(): Promise<void> {
 		const server = this.server;
+		const socketServer = this.socketServer;
 		this.server = null;
+		this.socketServer = null;
 		if (server) await server.stop();
-		this.set({ state: 'off' });
+		if (socketServer) {
+			await socketServer.stop();
+			const node = loadDesktopNode();
+			const paths = node ? this.paths(node) : null;
+			if (node && paths) removeSocket(node.fs, paths.socketPath);
+		}
+		this.current = { state: 'off' };
+		this.socketCurrent = { state: 'off' };
 	}
 
 	async restart(): Promise<void> {
@@ -99,14 +128,44 @@ export class McpController {
 		if (this.plugin.settings.mcpEnabled) await this.start();
 	}
 
-	/** The bearer token, created on first use. */
+	/**
+	 * The bearer token for Claude Code and Codex, created on first use. Kept in
+	 * secret storage when Obsidian has it; an older copy in local storage or
+	 * data.json moves there, so existing agent configurations keep working.
+	 */
 	token(): string {
+		const secrets = this.plugin.secrets;
 		const app = this.plugin.app as AppWithLocalStorage;
-		if (typeof app.loadLocalStorage === 'function' && typeof app.saveLocalStorage === 'function') {
-			const stored = app.loadLocalStorage(TOKEN_STORAGE_KEY);
-			if (typeof stored === 'string' && stored) return stored;
+		const hasLocal = typeof app.loadLocalStorage === 'function' && typeof app.saveLocalStorage === 'function';
+		const local = (): string => {
+			const stored = hasLocal ? app.loadLocalStorage?.(TOKEN_STORAGE_KEY) : null;
+			return typeof stored === 'string' ? stored : '';
+		};
+
+		if (secrets.available) {
+			if (this.cachedToken) return this.cachedToken;
+			let token = secrets.get(TOKEN_SECRET_ID) ?? '';
+			if (!token) {
+				const candidate = local() || this.plugin.settings.mcpToken || generateToken();
+				if (secrets.set(TOKEN_SECRET_ID, candidate)) token = candidate;
+			}
+			if (token) {
+				// Secret storage holds the only copy from here on.
+				if (local()) app.saveLocalStorage?.(TOKEN_STORAGE_KEY, null);
+				if (this.plugin.settings.mcpToken) {
+					this.plugin.settings.mcpToken = '';
+					void this.plugin.saveSettings();
+				}
+				this.cachedToken = token;
+				return token;
+			}
+		}
+
+		if (hasLocal) {
+			const stored = local();
+			if (stored) return stored;
 			const token = generateToken();
-			app.saveLocalStorage(TOKEN_STORAGE_KEY, token);
+			app.saveLocalStorage?.(TOKEN_STORAGE_KEY, token);
 			return token;
 		}
 		if (!this.plugin.settings.mcpToken) {
@@ -116,15 +175,20 @@ export class McpController {
 		return this.plugin.settings.mcpToken;
 	}
 
-	/** Where the token lives, for the settings page to say so. */
-	get tokenIsLocal(): boolean {
-		return typeof (this.plugin.app as AppWithLocalStorage).saveLocalStorage === 'function';
+	get tokenStorage(): TokenStorage {
+		if (this.plugin.secrets.available) return 'secret';
+		return typeof (this.plugin.app as AppWithLocalStorage).saveLocalStorage === 'function' ? 'local' : 'settings';
 	}
 
-	/** Invalidates every client's configuration. Takes effect on the next request. */
+	/** Invalidates Claude Code's and Codex's configuration. Takes effect on the next request. */
 	async regenerateToken(): Promise<void> {
 		const token = generateToken();
 		const app = this.plugin.app as AppWithLocalStorage;
+		this.cachedToken = '';
+		if (this.plugin.secrets.set(TOKEN_SECRET_ID, token)) {
+			this.cachedToken = token;
+			return;
+		}
 		if (typeof app.saveLocalStorage === 'function') {
 			app.saveLocalStorage(TOKEN_STORAGE_KEY, token);
 		} else {
@@ -137,12 +201,98 @@ export class McpController {
 		const port = this.current.state === 'running' ? this.current.port : this.plugin.settings.mcpPort;
 		const token = this.token();
 		const bridge = this.bridgePath();
+		const node = loadDesktopNode();
+		const paths = node ? this.paths(node) : null;
 		return {
 			url: endpointUrl(port),
 			claudeCode: claudeCodeCommand(port, token),
 			codex: codexConfig(port, token),
-			claudeDesktop: bridge ? claudeDesktopConfig(this.plugin.settings.mcpNodePath, bridge, port, token) : null,
+			claudeDesktop: bridge && paths ? claudeDesktopConfig(this.plugin.settings.mcpNodePath, bridge, paths.socketPath) : null,
 		};
+	}
+
+	/**
+	 * Write this vault's Claude Desktop extension and open it, which shows
+	 * Claude Desktop's install dialog. Resolves to the file's path and, if the
+	 * file could not be opened, why.
+	 */
+	async openClaudeDesktopExtension(): Promise<{ path: string; error: string }> {
+		const { node, path } = this.writeClaudeDesktopExtension();
+		if (!node.shell) return { path, error: 'Obsidian cannot open files with other apps on this device.' };
+		return { path, error: await node.shell.openPath(path) };
+	}
+
+	/** Write the extension and show it in Finder or Explorer, to install by hand. */
+	revealClaudeDesktopExtension(): string {
+		const { node, path } = this.writeClaudeDesktopExtension();
+		node.shell?.showItemInFolder(path);
+		return path;
+	}
+
+	private writeClaudeDesktopExtension(): { node: DesktopNode; path: string } {
+		const node = loadDesktopNode();
+		const paths = node ? this.paths(node) : null;
+		if (!node || !paths) throw new Error('Claude Desktop needs a vault on this computer\'s disk.');
+		preparePrivateDir(node.fs, node.os, paths.dir);
+		const vaultName = this.plugin.app.vault.getName();
+		const bytes = buildMcpb({
+			vaultName,
+			vaultId: paths.vaultId,
+			version: this.plugin.manifest.version,
+			author: this.plugin.manifest.author,
+			socketPath: paths.socketPath,
+			platform: paths.platform,
+		});
+		const path = node.path.join(paths.dir, mcpbFileName(vaultName));
+		node.fs.writeFileSync(path, bytes);
+		return { node, path };
+	}
+
+	private async startLocalSocket(node: DesktopNode, dispatcher: McpDispatcher): Promise<void> {
+		const paths = this.paths(node);
+		if (!paths) {
+			this.socketCurrent = { state: 'error', message: 'Unavailable: the vault is not on a local file system.' };
+			return;
+		}
+		this.socketCurrent = { state: 'starting' };
+		try {
+			preparePrivateDir(node.fs, node.os, paths.dir);
+			await clearStaleSocket(node.fs, node.net, paths.socketPath);
+			const server = new McpHttpServer({ http: node.http, socketPath: paths.socketPath, dispatcher });
+			await server.start();
+			// The folder already keeps other users out; the socket's own mode does too.
+			if (paths.platform !== 'win32') node.fs.chmodSync(paths.socketPath, 0o600);
+			this.socketServer = server;
+			this.socketCurrent = { state: 'running', path: paths.socketPath };
+		} catch (e) {
+			this.socketCurrent = {
+				state: 'error',
+				message: `The Claude Desktop connection could not start: ${e instanceof Error ? e.message : String(e)}`,
+			};
+		}
+	}
+
+	private paths(node: DesktopNode): LocalPaths | null {
+		const adapter = this.plugin.app.vault.adapter;
+		if (!(adapter instanceof FileSystemAdapter)) return null;
+		return localPaths(node.os, node.path, adapter.getBasePath());
+	}
+
+	private createDispatcher(): McpDispatcher {
+		const engine = this.plugin.queryEngine;
+		const vaultName = this.plugin.app.vault.getName();
+		return new McpDispatcher(
+			{ name: 'simple-graph-builder', title: `Obsidian vault "${vaultName}"`, version: this.plugin.manifest.version },
+			createToolRegistry(engine, new GraphWriter(this.plugin, path => this.plugin.querySource.isVisible(path))),
+			() => {
+				const overview = engine.overview();
+				return buildInstructions(
+					vaultName,
+					{ notes: overview.notes.total, entities: overview.entities },
+					this.plugin.settings.mcpGraphWrites
+				);
+			}
+		);
 	}
 
 	private bridgeVaultPath(): string | null {
@@ -150,7 +300,7 @@ export class McpController {
 		return dir ? `${dir}/${BRIDGE_FILENAME}` : null;
 	}
 
-	/** Absolute path of the bridge script, for the Claude Desktop config. */
+	/** Absolute path of the bridge script, for the Claude Desktop config file. */
 	bridgePath(): string | null {
 		const adapter = this.plugin.app.vault.adapter;
 		const vaultPath = this.bridgeVaultPath();
@@ -169,32 +319,11 @@ export class McpController {
 			console.error('[simple-graph-builder] could not write the MCP bridge', e);
 		}
 	}
-
-	private set(status: McpStatus): void {
-		this.current = status;
-	}
 }
 
 interface AppWithLocalStorage {
 	loadLocalStorage?: (key: string) => unknown;
 	saveLocalStorage?: (key: string, value: unknown) => void;
-}
-
-/**
- * Node's http module, on desktop only. Desktop Obsidian runs in Electron with
- * Node integration, and `window.require` is how a plugin reaches Node
- * built-ins there. This is the plugin's only Node access, and it is never
- * reached on mobile, where the plugin keeps working without agent access.
- */
-function loadNodeHttp(): HttpModule | null {
-	if (!Platform.isDesktopApp) return null;
-	const nodeRequire = (window as unknown as { require?: (id: string) => unknown }).require;
-	if (typeof nodeRequire !== 'function') return null;
-	try {
-		return nodeRequire('http') as HttpModule;
-	} catch {
-		return null;
-	}
 }
 
 function generateToken(): string {
