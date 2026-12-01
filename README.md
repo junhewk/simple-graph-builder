@@ -8,7 +8,16 @@ This plugin builds a lightweight knowledge graph from users' Obsidian notes usin
 
 ![Graph View](https://raw.githubusercontent.com/junhewk/simple-graph-builder/master/docs/graph-view.png)
 
-## What's new in 0.12.0
+## What's new in 0.12.1
+
+- **Connect ChatGPT Desktop with one click.** In **Agent access**, choose
+  **Install** next to **ChatGPT Desktop**, then **Install** in ChatGPT
+  Desktop. It runs with ChatGPT's own Node.js, so there is no Node.js to
+  install, no config file to edit and no token to copy. Use it in **Work** or
+  **Codex** conversations; regular **Chat** cannot reach your vault.
+  [ChatGPT Desktop: Work and Codex only](docs/AGENT_ACCESS.md#chatgpt-desktop-work-and-codex-only)
+
+### In 0.12.0
 
 - **Convert a PDF article to Markdown in Obsidian.** Save its text in a note
   beside the PDF and jump from each section to the original page.
@@ -49,7 +58,7 @@ Traditional knowledge graphs often require complex schemas with dozens of entity
 - **Advanced search**: Notes and entities ranked by text match plus graph proximity (Personalized PageRank, as in HippoRAG [6]), with an explanation for every result and no API calls
 - **Find more literature**: Develop editable PubMed/OpenAlex searches from explored concepts and paths, inspect citations and abstracts in Obsidian, and open articles externally
 - **PDF to Markdown** turns a vault PDF's embedded text into a note with links to the original pages.
-- **Agent access (MCP)**: Let Claude Code, Claude Desktop or Codex search your vault and knowledge graph through a local MCP server, and optionally build the graph with their own model instead of an API key. Claude Desktop installs with one click and needs no Node.js
+- **Agent access (MCP)**: Let Claude Code, Claude Desktop, ChatGPT Desktop or Codex search your vault and knowledge graph through a local MCP server, and optionally build the graph with their own model instead of an API key. Claude Desktop and ChatGPT Desktop install with one click and need no Node.js
 - **med-lit import**: Bring a [med-lit-mcp](https://github.com/junhewk/med-lit-mcp) literature review (articles, wiki pages and its knowledge graph) into your vault, merged into your graph and kept up to date by re-importing
 - **Vault write-back** (opt-in): Mirror the graph into your vault as real Obsidian links, so it also appears in Obsidian's graph view, backlinks and properties
 - **Multiple LLM providers**: Claude, OpenAI, Gemini, DeepSeek, and local servers (Ollama, or anything OpenAI-compatible such as llama.cpp, LM Studio and vLLM), with reasoning-effort control
@@ -142,7 +151,7 @@ open. Use **Undo last relationship correction** to reverse a change.
 | [Literature Search](docs/LITERATURE_SEARCH.md) | Graph origins, editable PubMed/OpenAlex queries, results, abstracts and external article links |
 | [Relationship Review](docs/RELATIONSHIP_REVIEW.md) | Manual corrections, automatic review, model budget, and undo |
 | [Settings](https://github.com/junhewk/simple-graph-builder/blob/master/docs/SETTINGS.md) | Providers, analysis, exclusions, entity resolution, vault write-back |
-| [Agent Access (MCP)](https://github.com/junhewk/simple-graph-builder/blob/master/docs/AGENT_ACCESS.md) | Connecting Claude Code, Claude Desktop or Codex, the tools they get, and what they can see |
+| [Agent Access (MCP)](https://github.com/junhewk/simple-graph-builder/blob/master/docs/AGENT_ACCESS.md) | Connecting Claude Code, Claude Desktop, ChatGPT Desktop or Codex, the tools they get, and what they can see |
 | [Importing med-lit Projects](https://github.com/junhewk/simple-graph-builder/blob/master/docs/MED_LIT_IMPORT.md) | Importing, updating and removing literature reviews |
 | [Data Model](https://github.com/junhewk/simple-graph-builder/blob/master/docs/DATA_MODEL.md) | Entity types, relationships, entity resolution, and where data is stored |
 | [Changelog](https://github.com/junhewk/simple-graph-builder/blob/master/CHANGELOG.md) | What changed in each release, and what upgrading does |

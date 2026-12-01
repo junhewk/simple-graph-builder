@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.1 - One-click ChatGPT Desktop setup
+
+- **Install for ChatGPT Desktop with one click.** In **Agent access**, choose
+  **Install** next to **ChatGPT Desktop**, then **Install** on the plugin page
+  ChatGPT Desktop opens. ChatGPT Desktop runs the plugin with its own Node.js,
+  so there is no Node.js to install, no config file to edit and no token to
+  copy. Each vault gets its own plugin.
+- **Use it in Work or Codex.** Start a **Work** or **Codex** conversation, type
+  `@Obsidian` and choose the vault. Regular **Chat** runs on OpenAI's servers,
+  which cannot reach your vault, so the plugin's tools are not available there.
+- **Your other ChatGPT plugins are kept.** Installing adds one entry per vault
+  to ChatGPT's personal plugin list, `~/.agents/plugins/marketplace.json`, and
+  leaves the rest of the list as it is.
+
+Like the Claude Desktop extension, the plugin connects through a local socket
+and holds no token. See
+[ChatGPT Desktop: Work and Codex only](docs/AGENT_ACCESS.md#chatgpt-desktop-work-and-codex-only).
+
 ## 0.12.0 - Convert PDF articles to Markdown
 
 - **Save a PDF article as a note.** Right-click a vault PDF or open it and run

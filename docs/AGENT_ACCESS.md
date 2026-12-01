@@ -4,7 +4,8 @@ Off by default, desktop only. When on, this plugin runs an
 [MCP](https://modelcontextprotocol.io) server inside Obsidian that agents can
 query while Obsidian is open: at `http://127.0.0.1:27180/mcp` for Claude Code
 and Codex, and on a local socket only your user account can open for Claude
-Desktop ([how Claude Desktop connects](#how-claude-desktop-connects)).
+Desktop and ChatGPT Desktop ([how Claude Desktop connects](#how-claude-desktop-connects),
+[ChatGPT Desktop](#chatgpt-desktop-work-and-codex-only)).
 Obsidian itself has no MCP support; the server is this plugin's, and it
 stops when Obsidian quits or the plugin is disabled. It is unrelated to other
 plugins' servers, such as Local REST API.
@@ -14,6 +15,7 @@ plugins' servers, such as Local REST API.
 - **Let agents add to the graph**: off by default. Lets a connected agent analyze notes with its own model and add the results to the graph, so you need no API key in this plugin. See [Building the graph with an agent](#building-the-graph-with-an-agent)
 - **Let agents convert PDFs to Markdown** is off by default. It lets a connected agent save a vault PDF's embedded text as a note. [Converting a PDF with an agent](#converting-a-pdf-with-an-agent)
 - **Claude Desktop**: choose **Install**, then **Install** in the dialog Claude Desktop opens. The plugin writes a Claude Desktop extension for this vault, `Simple Graph Builder - <vault>.mcpb` in `~/.simple-graph-builder/`, and opens it. Claude Desktop runs it with its own built-in Node.js, so you install nothing else and edit no config file. The extension holds no token: regenerating the token or changing the port does not affect it. If the dialog does not appear, choose **Show file**, then in Claude Desktop open **Settings → Extensions → Advanced settings → Install Extension…** and choose the file. Each vault gets its own extension; install it again after moving the vault
+- **ChatGPT Desktop**: choose **Install**, then **Install** on the plugin page ChatGPT Desktop opens. The plugin writes a ChatGPT plugin for this vault in `~/.simple-graph-builder/chatgpt/` and adds it to your personal plugin list, `~/.agents/plugins/marketplace.json`, keeping everything else listed there. ChatGPT Desktop runs it with its own Node.js, and it holds no token. To use it, start a **Work** or **Codex** conversation, type `@Obsidian` and choose the vault. Regular **Chat** cannot use it: see [ChatGPT Desktop: Work and Codex only](#chatgpt-desktop-work-and-codex-only)
 - **Port**: for Claude Code and Codex. Change it if something else uses 27180, then copy their settings again
 - **Access token**: for Claude Code and Codex; every request over the port must carry it. Claude Desktop does not use it. It is kept in Obsidian secret storage on this device (in local storage on Obsidian before 1.11.4), not in the vault, so it is never synced or committed. **Regenerate** disconnects Claude Code and Codex
 - **Claude Code**: copies one command to run in a terminal:
@@ -46,6 +48,23 @@ If Claude Desktop says Obsidian is not running, open Obsidian and check that
 **Agent access** is on. An installed extension keeps its copy of the bridge,
 so when a release changes the bridge, its notes say to choose **Install**
 again.
+
+### ChatGPT Desktop: Work and Codex only
+
+ChatGPT Desktop runs a plugin that lives on your computer only in
+conversations that use your computer: **Work**, which connects to this
+computer to run its tools, and **Codex**. Regular **Chat** runs entirely on
+OpenAI's servers, which cannot reach the socket. You can still pick the plugin
+with `@` there, but its tools are missing and it cannot read the vault. This
+is how ChatGPT works, not a setting in this plugin.
+
+The plugin uses the same socket and bridge as Claude Desktop, so the same
+rules apply: nothing secret is inside, Obsidian must be open, and each vault
+gets its own plugin. ChatGPT keeps a copy of the plugin when you install it,
+so when a release changes the bridge, its notes say to choose **Install**
+again.
+
+### Tools
 
 The agent gets six read-only tools. Separate settings enable tools for
 [building the graph](#building-the-graph-with-an-agent) and

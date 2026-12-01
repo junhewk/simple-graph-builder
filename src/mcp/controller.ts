@@ -13,6 +13,7 @@ import { userExclusion } from '../analysis/exclusions';
 import { isPdfFile, PDF_CONVERSION_LIMITS } from '../pdf/converter';
 import { isVaultContentPath, normalizeVaultPath } from '../query/visibility';
 import { BRIDGE_FILENAME, BRIDGE_SOURCE } from './bridge';
+import { prepareChatGptPlugin } from './chatgpt-desktop';
 import { claudeCodeCommand, claudeDesktopConfig, codexConfig, endpointUrl } from './client-config';
 import { GraphWriter } from './graph-writer';
 import { buildInstructions } from './instructions';
@@ -225,6 +226,33 @@ export class McpController {
 		return { path, error: await node.shell.openPath(path) };
 	}
 
+	/**
+	 * Write this vault's ChatGPT Desktop plugin, list it in the personal
+	 * catalog, and open its page in ChatGPT Desktop, where the user chooses
+	 * Install. Resolves to why the page could not be opened, or ''.
+	 */
+	async openChatGptPlugin(): Promise<string> {
+		const node = loadDesktopNode();
+		const paths = node ? this.paths(node) : null;
+		if (!node || !paths) throw new Error('ChatGPT Desktop needs a vault on this computer\'s disk.');
+		preparePrivateDir(node.fs, node.os, paths.dir);
+		const link = prepareChatGptPlugin(node, paths, {
+			vaultName: this.plugin.app.vault.getName(),
+			vaultId: paths.vaultId,
+			version: this.plugin.manifest.version,
+			author: this.plugin.manifest.author,
+			socketPath: paths.socketPath,
+			platform: paths.platform,
+		});
+		if (!node.shell) return 'Obsidian cannot open other apps on this device.';
+		try {
+			await node.shell.openExternal(link);
+			return '';
+		} catch (e) {
+			return e instanceof Error ? e.message : String(e);
+		}
+	}
+
 	/** Write the extension and show it in Finder or Explorer, to install by hand. */
 	revealClaudeDesktopExtension(): string {
 		const { node, path } = this.writeClaudeDesktopExtension();
@@ -270,7 +298,7 @@ export class McpController {
 		} catch (e) {
 			this.socketCurrent = {
 				state: 'error',
-				message: `The Claude Desktop connection could not start: ${e instanceof Error ? e.message : String(e)}`,
+				message: `The desktop app connection could not start: ${e instanceof Error ? e.message : String(e)}`,
 			};
 		}
 	}

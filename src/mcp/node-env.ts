@@ -23,7 +23,9 @@ export interface FsModule {
 	lstatSync(path: string): FileStats;
 	chmodSync(path: string, mode: number): void;
 	unlinkSync(path: string): void;
-	writeFileSync(path: string, data: Uint8Array): void;
+	writeFileSync(path: string, data: Uint8Array, options?: { mode: number; flag: string }): void;
+	readFileSync(path: string, encoding: 'utf8'): string;
+	renameSync(from: string, to: string): void;
 }
 
 export interface OsModule {
@@ -49,6 +51,8 @@ export interface NetModule {
 export interface ShellModule {
 	/** Resolves to an error message, or '' on success. */
 	openPath(path: string): Promise<string>;
+	/** Rejects if no app handles the URL. */
+	openExternal(url: string): Promise<void>;
 	showItemInFolder(path: string): void;
 }
 

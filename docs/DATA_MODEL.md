@@ -95,8 +95,12 @@ Outside the vault, on each device:
   the agent access token (Obsidian 1.11.4 or later). It is per device and
   never synced.
 - **`~/.simple-graph-builder/`**, created when agent access is on, holds the
-  socket Claude Desktop connects through and the Claude Desktop extension
-  file. Neither contains a key or token.
+  socket Claude Desktop and ChatGPT Desktop connect through, the Claude
+  Desktop extension file, and the ChatGPT Desktop plugin folder in `chatgpt/`.
+  None of them contains a key or token.
+- **`~/.agents/plugins/marketplace.json`**, ChatGPT Desktop's personal plugin
+  list, gets one entry per vault when you choose **Install** next to
+  **ChatGPT Desktop**. Other entries in it are kept as they are.
 
 If your vault is in git, keep `data.json` out of it; see
 [Privacy](https://github.com/junhewk/simple-graph-builder#privacy).

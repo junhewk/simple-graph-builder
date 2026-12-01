@@ -385,7 +385,7 @@ export class SettingsTab extends PluginSettingTab {
 				desc: mcp.supported
 					? 'Let AI agents search this vault and its graph through a local server.'
 					: 'Agent access runs a local server, so it is available on desktop only.',
-				aliases: ['MCP', 'Claude Code', 'Codex', 'Claude Desktop'],
+				aliases: ['MCP', 'Claude Code', 'Codex', 'Claude Desktop', 'ChatGPT Desktop'],
 				render: (setting: Setting) => {
 					setting.addToggle(toggle => {
 						toggle.setValue(enabled()).setDisabled(!mcp.supported).onChange(async value => {
@@ -453,6 +453,20 @@ export class SettingsTab extends PluginSettingTab {
 							new Notice(`Could not create the extension: ${e instanceof Error ? e.message : String(e)}`);
 						}
 					}));
+				},
+			},
+			{
+				name: 'ChatGPT Desktop',
+				desc: 'Install as a ChatGPT Desktop plugin.',
+				aliases: ['ChatGPT', 'ChatGPT Work'],
+				visible: enabled,
+				render: (setting: Setting) => {
+					const socket = mcp.localSocket;
+					setting.setDesc(socket.state === 'running'
+						? 'Choose Install, then Install in ChatGPT Desktop. Works in Work and Codex conversations that run on this computer, not in regular Chat. Keep Obsidian open while you use it.'
+						: describeLocalSocket(socket));
+					setting.addButton(button => button.setButtonText('Install').setCta().setDisabled(socket.state !== 'running')
+						.onClick(() => void this.installChatGptPlugin()));
 				},
 			},
 			{
@@ -541,6 +555,20 @@ export class SettingsTab extends PluginSettingTab {
 			}
 		} catch (e) {
 			new Notice(`Could not create the extension: ${e instanceof Error ? e.message : String(e)}`);
+		}
+	}
+
+	/** The link opens the plugin's page in ChatGPT Desktop, with its Install button. */
+	private async installChatGptPlugin(): Promise<void> {
+		try {
+			const error = await this.plugin.mcp.openChatGptPlugin();
+			if (error) {
+				new Notice(`Could not open ChatGPT Desktop (${error}). Is it installed? Open it, then choose Install here again.`, 15000);
+			} else {
+				new Notice('Opening in ChatGPT Desktop. Choose Install there.', 8000);
+			}
+		} catch (e) {
+			new Notice(`Could not create the ChatGPT plugin: ${e instanceof Error ? e.message : String(e)}`, 15000);
 		}
 	}
 
