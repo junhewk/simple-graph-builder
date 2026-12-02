@@ -5,6 +5,13 @@ sidebar, or in a main tab if **Open graph in main window** is on
 ([settings](SETTINGS.md#view)). The **Open graph in a main tab** icon beside
 search opens the current selection in a main tab without changing that setting.
 
+Open views update automatically after graph changes, including agent extractions.
+Updates are debounced for 500 ms and wait while you pick a path or merge target,
+or use a review or merge dialog. Your camera, selection, inspector scroll, trail
+and search stay in place. **Open graph view** also refreshes manually. On restart,
+the graph waits for its note layer to be ready before its first render; **Show
+notes** still controls whether those nodes appear.
+
 The graph view is meant for working with your notes, not just looking at a
 picture of them. Extraction gives you a first map of the concepts and
 relationships in your notes. The view lets you search that map, follow its
@@ -69,7 +76,11 @@ Click a node to open the inspector:
 
 The **trail** at the top records the route you took from node to node. Click a
 step to go back to it. In a narrow pane the inspector sits at the bottom and
-can use up to 65% of the pane and can be collapsed with its chevron. Long
+scrolls inside a cap that leaves at least 40% of the canvas, or 200 px, between
+search and inspector when the pane has room. A covered selection pans into that
+strip without changing zoom; with a hop filter, its immediate neighbours are
+included where they fit. Panel size changes recheck visibility. Panning animates
+unless reduced motion is set. The inspector can be collapsed with its chevron. Long
 descriptions start collapsed so relationship actions stay close to the top.
 The sidebar inspector has bottom padding so its last row scrolls above the
 desktop status bar.

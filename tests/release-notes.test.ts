@@ -88,6 +88,8 @@ async function main() {
 	assert.equal(releaseNotesToShow(real, '0.12.1', '0.12.2')[0]?.version, '0.12.2', 'workshop workflows are announced once');
 	assert.deepEqual(releaseNotesToShow(real, '0.12.2', '0.12.3').map(s => s.version), ['0.12.3'], 'workshop fixes are announced once');
 	assert.deepEqual(releaseNotesToShow(real, '0.12.3', '0.12.3'), []);
+	assert.deepEqual(releaseNotesToShow(real, '0.12.3', '0.12.4').map(s => s.version), ['0.12.4'], 'live refresh fixes are announced once');
+	assert.deepEqual(releaseNotesToShow(real, '0.12.4', '0.12.4'), []);
 
 	// Startup: a fresh install records its version and shows nothing; an
 	// update shows the window once; the setting turns it off.

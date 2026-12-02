@@ -1,0 +1,2154 @@
+{
+  "version": "0.12.4",
+  "date": "2026-12-02",
+  "environment": {
+    "obsidian": "1.15.1",
+    "macOS": "15.8.3",
+    "windowCssPixels": [
+      1440,
+      900
+    ],
+    "sidebarOuterWidth": 300,
+    "sidebarCanvasCssPixels": [
+      276,
+      816
+    ],
+    "mainCanvasCssPixels": [
+      772,
+      778
+    ],
+    "providerKeys": false,
+    "embeddings": false,
+    "entityNoteWriteback": true,
+    "method": "Native Obsidian via Electron CDP; real local MCP socket; trusted mouse input for the sidebar tap."
+  },
+  "assets": {
+    "main.js": {
+      "sha256": "86ddfb452802685968addde191fd0992314b9b6705ac300f6b9ca86bee08a84e",
+      "installedBytesMatch": true,
+      "bytes": 1130375
+    },
+    "manifest.json": {
+      "sha256": "9e1eb9ff33c27ef254fa27d310efe9a8ad26d03459048aae011ccd2be14e56c5",
+      "installedBytesMatch": true,
+      "bytes": 454
+    },
+    "styles.css": {
+      "sha256": "f71dafa15ac559865d5aa0e8116f5189d1158d6ce2f06dfe8a3354a234927908",
+      "installedBytesMatch": true,
+      "bytes": 25801
+    }
+  },
+  "refresh": {
+    "before": {
+      "nodes": 30,
+      "cache": 30,
+      "notes": 6,
+      "positions": {
+        "method:exercise": {
+          "x": -79.7,
+          "y": 28.7
+        },
+        "method:운동": {
+          "x": 246.9,
+          "y": 6.1
+        },
+        "concept:혈당 조절": {
+          "x": 187.5,
+          "y": 60.5
+        },
+        "concept:blood glucose control": {
+          "x": -201.2,
+          "y": 64.8
+        },
+        "concept:치아우식증": {
+          "x": 106.4,
+          "y": 147.4
+        },
+        "concept:공복혈당장애": {
+          "x": 9,
+          "y": 75
+        },
+        "concept:smoking": {
+          "x": -133.1,
+          "y": -164.4
+        },
+        "concept:dental caries": {
+          "x": 96.8,
+          "y": -107.2
+        },
+        "concept:suspected diabetes": {
+          "x": -34.7,
+          "y": -228.4
+        },
+        "concept:dental decay": {
+          "x": 26.6,
+          "y": -146.5
+        },
+        "concept:합성 개념 하나": {
+          "x": 5,
+          "y": 241.4
+        },
+        "concept:합성 개념 둘": {
+          "x": 24.4,
+          "y": -4
+        },
+        "concept:합성 개념 셋": {
+          "x": 194.3,
+          "y": 140.7
+        },
+        "concept:합성 개념 넷": {
+          "x": 165.2,
+          "y": 215.8
+        },
+        "concept:합성 개념 다섯": {
+          "x": 129.1,
+          "y": 54.5
+        },
+        "concept:합성 개념 여섯": {
+          "x": 84.2,
+          "y": 227.2
+        },
+        "concept:나중 추출 개념": {
+          "x": 129.3,
+          "y": 171.1
+        },
+        "concept:type 2 diabetes": {
+          "x": 15.4,
+          "y": -55.1
+        },
+        "note:sources/워크숍 연구.md": {
+          "x": 95.1,
+          "y": 3.6
+        },
+        "note:sources/second study.md": {
+          "x": -183.1,
+          "y": -15.8
+        },
+        "note:sources/소수점 연구.md": {
+          "x": 26.2,
+          "y": 153.7
+        },
+        "note:sources/추가 그래프.md": {
+          "x": 73.7,
+          "y": 112.9
+        },
+        "note:sources/decimals.md": {
+          "x": -53.8,
+          "y": -150.2
+        },
+        "concept:마지막 개념 하나": {
+          "x": -42.57302410019985,
+          "y": -29.92832246199665
+        },
+        "concept:마지막 개념 둘": {
+          "x": -105.268469829564,
+          "y": -108.81061572530731
+        },
+        "concept:마지막 개념 셋": {
+          "x": -189.5538742200821,
+          "y": -96.04087180203965
+        },
+        "concept:마지막 개념 넷": {
+          "x": -268.87291023869204,
+          "y": -109.77915863404515
+        },
+        "concept:마지막 개념 다섯": {
+          "x": 269.3114603867136,
+          "y": 111.48475037497536
+        },
+        "concept:마지막 개념 여섯": {
+          "x": 149.2085932251842,
+          "y": 294.6956583682675
+        },
+        "note:sources/마지막 추가.md": {
+          "x": -125.33211782044692,
+          "y": -30.851010612800877
+        }
+      },
+      "zoom": 0.3560335661479702,
+      "pan": {
+        "x": 137.12085518959967,
+        "y": 455.6747426306474
+      },
+      "selected": "concept:치아우식증",
+      "edge": null,
+      "trail": [
+        "concept:type 2 diabetes"
+      ],
+      "query": "치아",
+      "searchActive": true,
+      "inspectorScroll": 120,
+      "extent": {
+        "x1": -278.87291023869204,
+        "y1": -236.84502579533262,
+        "x2": 279.3114603867136,
+        "y2": 304.6956583682675,
+        "w": 558.1843706254056,
+        "h": 541.5406841636002
+      }
+    },
+    "after": {
+      "nodes": 37,
+      "cache": 37,
+      "notes": 7,
+      "positions": {
+        "method:exercise": {
+          "x": -79.7,
+          "y": 28.7
+        },
+        "method:운동": {
+          "x": 246.9,
+          "y": 6.1
+        },
+        "concept:혈당 조절": {
+          "x": 187.5,
+          "y": 60.5
+        },
+        "concept:blood glucose control": {
+          "x": -201.2,
+          "y": 64.8
+        },
+        "concept:치아우식증": {
+          "x": 106.4,
+          "y": 147.4
+        },
+        "concept:공복혈당장애": {
+          "x": 9,
+          "y": 75
+        },
+        "concept:smoking": {
+          "x": -133.1,
+          "y": -164.4
+        },
+        "concept:dental caries": {
+          "x": 96.8,
+          "y": -107.2
+        },
+        "concept:suspected diabetes": {
+          "x": -34.7,
+          "y": -228.4
+        },
+        "concept:dental decay": {
+          "x": 26.6,
+          "y": -146.5
+        },
+        "concept:합성 개념 하나": {
+          "x": 5,
+          "y": 241.4
+        },
+        "concept:합성 개념 둘": {
+          "x": 24.4,
+          "y": -4
+        },
+        "concept:합성 개념 셋": {
+          "x": 194.3,
+          "y": 140.7
+        },
+        "concept:합성 개념 넷": {
+          "x": 165.2,
+          "y": 215.8
+        },
+        "concept:합성 개념 다섯": {
+          "x": 129.1,
+          "y": 54.5
+        },
+        "concept:합성 개념 여섯": {
+          "x": 84.2,
+          "y": 227.2
+        },
+        "concept:나중 추출 개념": {
+          "x": 129.3,
+          "y": 171.1
+        },
+        "concept:type 2 diabetes": {
+          "x": 15.4,
+          "y": -55.1
+        },
+        "note:sources/워크숍 연구.md": {
+          "x": 95.1,
+          "y": 3.6
+        },
+        "note:sources/second study.md": {
+          "x": -183.1,
+          "y": -15.8
+        },
+        "note:sources/소수점 연구.md": {
+          "x": 26.2,
+          "y": 153.7
+        },
+        "note:sources/추가 그래프.md": {
+          "x": 73.7,
+          "y": 112.9
+        },
+        "note:sources/decimals.md": {
+          "x": -53.8,
+          "y": -150.2
+        },
+        "concept:마지막 개념 하나": {
+          "x": -42.57302410019985,
+          "y": -29.92832246199665
+        },
+        "concept:마지막 개념 둘": {
+          "x": -105.268469829564,
+          "y": -108.81061572530731
+        },
+        "concept:마지막 개념 셋": {
+          "x": -189.5538742200821,
+          "y": -96.04087180203965
+        },
+        "concept:마지막 개념 넷": {
+          "x": -268.87291023869204,
+          "y": -109.77915863404515
+        },
+        "concept:마지막 개념 다섯": {
+          "x": 269.3114603867136,
+          "y": 111.48475037497536
+        },
+        "concept:마지막 개념 여섯": {
+          "x": 149.2085932251842,
+          "y": 294.6956583682675
+        },
+        "note:sources/마지막 추가.md": {
+          "x": -125.33211782044692,
+          "y": -30.851010612800877
+        },
+        "concept:고정 개념 하나": {
+          "x": 154.34574771478117,
+          "y": -50.89946217823163
+        },
+        "concept:고정 개념 둘": {
+          "x": -24.790243411593003,
+          "y": -110.68279964196606
+        },
+        "concept:고정 개념 셋": {
+          "x": 234.2738068035373,
+          "y": 39.00983863728964
+        },
+        "concept:고정 개념 넷": {
+          "x": -52.640145176721255,
+          "y": 126.77588726997084
+        },
+        "concept:고정 개념 다섯": {
+          "x": -126.3125580027651,
+          "y": 94.33169536465488
+        },
+        "concept:고정 개념 여섯": {
+          "x": 241.31946648526915,
+          "y": 241.99306820511845
+        },
+        "note:sources/고정 추가.md": {
+          "x": -157.5472514057529,
+          "y": 168.52498298571496
+        }
+      },
+      "zoom": 0.3560335661479702,
+      "pan": {
+        "x": 137.12085518959967,
+        "y": 455.6747426306474
+      },
+      "selected": "concept:치아우식증",
+      "edge": null,
+      "trail": [
+        "concept:type 2 diabetes"
+      ],
+      "query": "치아",
+      "searchActive": true,
+      "inspectorScroll": 120,
+      "extent": {
+        "x1": -278.87291023869204,
+        "y1": -236.62114001767264,
+        "x2": 279.3114603867136,
+        "y2": 304.6956583682675,
+        "w": 558.1843706254056,
+        "h": 541.3167983859402
+      }
+    },
+    "maxMovement": 0,
+    "events": [
+      {
+        "at": 126686.60000000149,
+        "nodes": 37
+      }
+    ],
+    "renders": [
+      {
+        "at": 127221.40000000224,
+        "done": 127254.90000000224,
+        "nodes": 37
+      }
+    ],
+    "latency": 568.3000000007451
+  },
+  "mergePickDeferral": {
+    "before": {
+      "nodes": 37,
+      "cache": 37,
+      "notes": 7,
+      "positions": {
+        "method:exercise": {
+          "x": -79.7,
+          "y": 28.7
+        },
+        "method:운동": {
+          "x": 246.9,
+          "y": 6.1
+        },
+        "concept:혈당 조절": {
+          "x": 187.5,
+          "y": 60.5
+        },
+        "concept:blood glucose control": {
+          "x": -201.2,
+          "y": 64.8
+        },
+        "concept:치아우식증": {
+          "x": 106.4,
+          "y": 147.4
+        },
+        "concept:공복혈당장애": {
+          "x": 9,
+          "y": 75
+        },
+        "concept:smoking": {
+          "x": -133.1,
+          "y": -164.4
+        },
+        "concept:dental caries": {
+          "x": 96.8,
+          "y": -107.2
+        },
+        "concept:suspected diabetes": {
+          "x": -34.7,
+          "y": -228.4
+        },
+        "concept:dental decay": {
+          "x": 26.6,
+          "y": -146.5
+        },
+        "concept:합성 개념 하나": {
+          "x": 5,
+          "y": 241.4
+        },
+        "concept:합성 개념 둘": {
+          "x": 24.4,
+          "y": -4
+        },
+        "concept:합성 개념 셋": {
+          "x": 194.3,
+          "y": 140.7
+        },
+        "concept:합성 개념 넷": {
+          "x": 165.2,
+          "y": 215.8
+        },
+        "concept:합성 개념 다섯": {
+          "x": 129.1,
+          "y": 54.5
+        },
+        "concept:합성 개념 여섯": {
+          "x": 84.2,
+          "y": 227.2
+        },
+        "concept:나중 추출 개념": {
+          "x": 129.3,
+          "y": 171.1
+        },
+        "concept:type 2 diabetes": {
+          "x": 15.4,
+          "y": -55.1
+        },
+        "note:sources/워크숍 연구.md": {
+          "x": 95.1,
+          "y": 3.6
+        },
+        "note:sources/second study.md": {
+          "x": -183.1,
+          "y": -15.8
+        },
+        "note:sources/소수점 연구.md": {
+          "x": 26.2,
+          "y": 153.7
+        },
+        "note:sources/추가 그래프.md": {
+          "x": 73.7,
+          "y": 112.9
+        },
+        "note:sources/decimals.md": {
+          "x": -53.8,
+          "y": -150.2
+        },
+        "concept:마지막 개념 하나": {
+          "x": -42.57302410019985,
+          "y": -29.92832246199665
+        },
+        "concept:마지막 개념 둘": {
+          "x": -105.268469829564,
+          "y": -108.81061572530731
+        },
+        "concept:마지막 개념 셋": {
+          "x": -189.5538742200821,
+          "y": -96.04087180203965
+        },
+        "concept:마지막 개념 넷": {
+          "x": -268.87291023869204,
+          "y": -109.77915863404515
+        },
+        "concept:마지막 개념 다섯": {
+          "x": 269.3114603867136,
+          "y": 111.48475037497536
+        },
+        "concept:마지막 개념 여섯": {
+          "x": 149.2085932251842,
+          "y": 294.6956583682675
+        },
+        "note:sources/마지막 추가.md": {
+          "x": -125.33211782044692,
+          "y": -30.851010612800877
+        },
+        "concept:고정 개념 하나": {
+          "x": 154.34574771478117,
+          "y": -50.89946217823163
+        },
+        "concept:고정 개념 둘": {
+          "x": -24.790243411593003,
+          "y": -110.68279964196606
+        },
+        "concept:고정 개념 셋": {
+          "x": 234.2738068035373,
+          "y": 39.00983863728964
+        },
+        "concept:고정 개념 넷": {
+          "x": -52.640145176721255,
+          "y": 126.77588726997084
+        },
+        "concept:고정 개념 다섯": {
+          "x": -126.3125580027651,
+          "y": 94.33169536465488
+        },
+        "concept:고정 개념 여섯": {
+          "x": 241.31946648526915,
+          "y": 241.99306820511845
+        },
+        "note:sources/고정 추가.md": {
+          "x": -157.5472514057529,
+          "y": 168.52498298571496
+        }
+      },
+      "zoom": 0.37581320871174634,
+      "pan": {
+        "x": 137.0720138112441,
+        "y": 454.8034052438842
+      },
+      "selected": "concept:치아우식증",
+      "edge": null,
+      "trail": [
+        "concept:type 2 diabetes"
+      ],
+      "query": "치아",
+      "searchActive": true,
+      "inspectorScroll": 0,
+      "extent": {
+        "x1": -278.87291023869204,
+        "y1": -236.62114001767264,
+        "x2": 279.3114603867136,
+        "y2": 304.6956583682675,
+        "w": 558.1843706254056,
+        "h": 541.3167983859402
+      }
+    },
+    "blocked": {
+      "view": 37,
+      "cache": 44,
+      "renders": 0,
+      "picking": true
+    },
+    "after": {
+      "nodes": 44,
+      "cache": 44,
+      "notes": 8,
+      "positions": {
+        "method:exercise": {
+          "x": -79.7,
+          "y": 28.7
+        },
+        "method:운동": {
+          "x": 246.9,
+          "y": 6.1
+        },
+        "concept:혈당 조절": {
+          "x": 187.5,
+          "y": 60.5
+        },
+        "concept:blood glucose control": {
+          "x": -201.2,
+          "y": 64.8
+        },
+        "concept:치아우식증": {
+          "x": 106.4,
+          "y": 147.4
+        },
+        "concept:공복혈당장애": {
+          "x": 9,
+          "y": 75
+        },
+        "concept:smoking": {
+          "x": -133.1,
+          "y": -164.4
+        },
+        "concept:dental caries": {
+          "x": 96.8,
+          "y": -107.2
+        },
+        "concept:suspected diabetes": {
+          "x": -34.7,
+          "y": -228.4
+        },
+        "concept:dental decay": {
+          "x": 26.6,
+          "y": -146.5
+        },
+        "concept:합성 개념 하나": {
+          "x": 5,
+          "y": 241.4
+        },
+        "concept:합성 개념 둘": {
+          "x": 24.4,
+          "y": -4
+        },
+        "concept:합성 개념 셋": {
+          "x": 194.3,
+          "y": 140.7
+        },
+        "concept:합성 개념 넷": {
+          "x": 165.2,
+          "y": 215.8
+        },
+        "concept:합성 개념 다섯": {
+          "x": 129.1,
+          "y": 54.5
+        },
+        "concept:합성 개념 여섯": {
+          "x": 84.2,
+          "y": 227.2
+        },
+        "concept:나중 추출 개념": {
+          "x": 129.3,
+          "y": 171.1
+        },
+        "concept:type 2 diabetes": {
+          "x": 15.4,
+          "y": -55.1
+        },
+        "note:sources/워크숍 연구.md": {
+          "x": 95.1,
+          "y": 3.6
+        },
+        "note:sources/second study.md": {
+          "x": -183.1,
+          "y": -15.8
+        },
+        "note:sources/소수점 연구.md": {
+          "x": 26.2,
+          "y": 153.7
+        },
+        "note:sources/추가 그래프.md": {
+          "x": 73.7,
+          "y": 112.9
+        },
+        "note:sources/decimals.md": {
+          "x": -53.8,
+          "y": -150.2
+        },
+        "concept:마지막 개념 하나": {
+          "x": -42.57302410019985,
+          "y": -29.92832246199665
+        },
+        "concept:마지막 개념 둘": {
+          "x": -105.268469829564,
+          "y": -108.81061572530731
+        },
+        "concept:마지막 개념 셋": {
+          "x": -189.5538742200821,
+          "y": -96.04087180203965
+        },
+        "concept:마지막 개념 넷": {
+          "x": -268.87291023869204,
+          "y": -109.77915863404515
+        },
+        "concept:마지막 개념 다섯": {
+          "x": 269.3114603867136,
+          "y": 111.48475037497536
+        },
+        "concept:마지막 개념 여섯": {
+          "x": 149.2085932251842,
+          "y": 294.6956583682675
+        },
+        "note:sources/마지막 추가.md": {
+          "x": -125.33211782044692,
+          "y": -30.851010612800877
+        },
+        "concept:고정 개념 하나": {
+          "x": 154.34574771478117,
+          "y": -50.89946217823163
+        },
+        "concept:고정 개념 둘": {
+          "x": -24.790243411593003,
+          "y": -110.68279964196606
+        },
+        "concept:고정 개념 셋": {
+          "x": 234.2738068035373,
+          "y": 39.00983863728964
+        },
+        "concept:고정 개념 넷": {
+          "x": -52.640145176721255,
+          "y": 126.77588726997084
+        },
+        "concept:고정 개념 다섯": {
+          "x": -126.3125580027651,
+          "y": 94.33169536465488
+        },
+        "concept:고정 개념 여섯": {
+          "x": 241.31946648526915,
+          "y": 241.99306820511845
+        },
+        "note:sources/고정 추가.md": {
+          "x": -157.5472514057529,
+          "y": 168.52498298571496
+        },
+        "concept:대기 개념 하나": {
+          "x": 70.68459689853889,
+          "y": -213.85575934018811
+        },
+        "concept:대기 개념 둘": {
+          "x": -125.94730641851848,
+          "y": 19.433831305858966
+        },
+        "concept:대기 개념 셋": {
+          "x": 327.39912563798555,
+          "y": 6.475195308895067
+        },
+        "concept:대기 개념 넷": {
+          "x": -263.68904099258754,
+          "y": -29.44624197070413
+        },
+        "concept:대기 개념 다섯": {
+          "x": -36.11837621120951,
+          "y": -26.95111870127656
+        },
+        "concept:대기 개념 여섯": {
+          "x": 70.03700316691163,
+          "y": 309.2596319896677
+        },
+        "note:sources/대기 추가.md": {
+          "x": -50.72118853228669,
+          "y": 52.21331695208608
+        }
+      },
+      "zoom": 0.37581320871174634,
+      "pan": {
+        "x": 137.0720138112441,
+        "y": 454.8034052438842
+      },
+      "selected": "concept:치아우식증",
+      "edge": null,
+      "trail": [
+        "concept:type 2 diabetes"
+      ],
+      "query": "치아",
+      "searchActive": true,
+      "inspectorScroll": 0,
+      "extent": {
+        "x1": -278.87291023869204,
+        "y1": -236.4937910621182,
+        "x2": 337.39912563798555,
+        "y2": 319.2596319896677,
+        "w": 616.2720358766776,
+        "h": 555.7534230517858
+      }
+    },
+    "renders": [
+      {
+        "at": 198666.20000000298,
+        "done": 198699.6000000015,
+        "nodes": 44
+      }
+    ],
+    "maxMovement": 0
+  },
+  "startup": {
+    "trace": {
+      "renders": [
+        {
+          "at": 122.30000000074506,
+          "cache": 44,
+          "cacheNotes": 8,
+          "showNotes": true,
+          "done": 170.59999999776483,
+          "view": 44,
+          "viewNotes": 8
+        },
+        {
+          "at": 123,
+          "cache": 44,
+          "cacheNotes": 8,
+          "showNotes": true,
+          "done": 218.39999999850988,
+          "view": 44,
+          "viewNotes": 8
+        }
+      ],
+      "installed": true
+    },
+    "version": "0.12.4",
+    "cache": 44,
+    "view": 44,
+    "notes": 8
+  },
+  "startupNotesHidden": {
+    "trace": {
+      "renders": [
+        {
+          "at": 187.40000000223517,
+          "cache": 44,
+          "cacheNotes": 8,
+          "showNotes": false,
+          "done": 239.40000000223517,
+          "view": 36,
+          "viewNotes": 0
+        },
+        {
+          "at": 187.90000000223517,
+          "cache": 44,
+          "cacheNotes": 8,
+          "showNotes": false,
+          "done": 286.80000000074506,
+          "view": 36,
+          "viewNotes": 0
+        }
+      ],
+      "installed": true
+    },
+    "version": "0.12.4",
+    "cache": 44,
+    "view": 36,
+    "notes": 0
+  },
+  "processRestart": {
+    "version": "0.12.4",
+    "nodes": 44,
+    "notes": 8,
+    "views": [
+      {
+        "nodes": 44,
+        "notes": 8,
+        "width": 772,
+        "main": true
+      },
+      {
+        "nodes": 44,
+        "notes": 8,
+        "width": 276,
+        "main": false
+      }
+    ],
+    "positions": {
+      "method:exercise": {
+        "x": -79.7,
+        "y": 28.7
+      },
+      "method:운동": {
+        "x": 246.9,
+        "y": 6.1
+      },
+      "concept:혈당 조절": {
+        "x": 187.5,
+        "y": 60.5
+      },
+      "concept:blood glucose control": {
+        "x": -201.2,
+        "y": 64.8
+      },
+      "concept:치아우식증": {
+        "x": 106.4,
+        "y": 147.4
+      },
+      "concept:공복혈당장애": {
+        "x": 9,
+        "y": 75
+      },
+      "concept:smoking": {
+        "x": -133.1,
+        "y": -164.4
+      },
+      "concept:dental caries": {
+        "x": 96.8,
+        "y": -107.2
+      },
+      "concept:suspected diabetes": {
+        "x": -34.7,
+        "y": -228.4
+      },
+      "concept:dental decay": {
+        "x": 26.6,
+        "y": -146.5
+      },
+      "concept:합성 개념 하나": {
+        "x": 5,
+        "y": 241.4
+      },
+      "concept:합성 개념 둘": {
+        "x": 24.4,
+        "y": -4
+      },
+      "concept:합성 개념 셋": {
+        "x": 194.3,
+        "y": 140.7
+      },
+      "concept:합성 개념 넷": {
+        "x": 165.2,
+        "y": 215.8
+      },
+      "concept:합성 개념 다섯": {
+        "x": 129.1,
+        "y": 54.5
+      },
+      "concept:합성 개념 여섯": {
+        "x": 84.2,
+        "y": 227.2
+      },
+      "concept:나중 추출 개념": {
+        "x": 129.3,
+        "y": 171.1
+      },
+      "concept:type 2 diabetes": {
+        "x": 15.4,
+        "y": -55.1
+      },
+      "concept:마지막 개념 하나": {
+        "x": -42.6,
+        "y": -29.9
+      },
+      "concept:마지막 개념 둘": {
+        "x": -105.3,
+        "y": -108.8
+      },
+      "concept:마지막 개념 셋": {
+        "x": -189.6,
+        "y": -96
+      },
+      "concept:마지막 개념 넷": {
+        "x": -268.9,
+        "y": -109.8
+      },
+      "concept:마지막 개념 다섯": {
+        "x": 269.3,
+        "y": 111.5
+      },
+      "concept:마지막 개념 여섯": {
+        "x": 149.2,
+        "y": 294.7
+      },
+      "concept:고정 개념 하나": {
+        "x": 154.3,
+        "y": -50.9
+      },
+      "concept:고정 개념 둘": {
+        "x": -24.8,
+        "y": -110.7
+      },
+      "concept:고정 개념 셋": {
+        "x": 234.3,
+        "y": 39
+      },
+      "concept:고정 개념 넷": {
+        "x": -52.6,
+        "y": 126.8
+      },
+      "concept:고정 개념 다섯": {
+        "x": -126.3,
+        "y": 94.3
+      },
+      "concept:고정 개념 여섯": {
+        "x": 241.3,
+        "y": 242
+      },
+      "concept:대기 개념 하나": {
+        "x": 70.7,
+        "y": -213.9
+      },
+      "concept:대기 개념 둘": {
+        "x": -125.9,
+        "y": 19.4
+      },
+      "concept:대기 개념 셋": {
+        "x": 327.4,
+        "y": 6.5
+      },
+      "concept:대기 개념 넷": {
+        "x": -263.7,
+        "y": -29.4
+      },
+      "concept:대기 개념 다섯": {
+        "x": -36.1,
+        "y": -27
+      },
+      "concept:대기 개념 여섯": {
+        "x": 70,
+        "y": 309.3
+      },
+      "note:sources/워크숍 연구.md": {
+        "x": 95.1,
+        "y": 3.6
+      },
+      "note:sources/second study.md": {
+        "x": -183.1,
+        "y": -15.8
+      },
+      "note:sources/소수점 연구.md": {
+        "x": 26.2,
+        "y": 153.7
+      },
+      "note:sources/추가 그래프.md": {
+        "x": 73.7,
+        "y": 112.9
+      },
+      "note:sources/마지막 추가.md": {
+        "x": -125.3,
+        "y": -30.9
+      },
+      "note:sources/고정 추가.md": {
+        "x": -157.5,
+        "y": 168.5
+      },
+      "note:sources/대기 추가.md": {
+        "x": -50.7,
+        "y": 52.2
+      },
+      "note:sources/decimals.md": {
+        "x": -53.8,
+        "y": -150.2
+      }
+    },
+    "maxMovement": 0,
+    "undoRefusal": "The merged entities changed after this merge. Undo would overwrite later work.",
+    "undoAvailable": false,
+    "initialMainProcessPid": 35009,
+    "finalMainProcessPid": 44413
+  },
+  "sidebar": {
+    "before": {
+      "zoom": 0.37581320871174634,
+      "pan": {
+        "x": 98.01347459307019,
+        "y": 424.60513303588857
+      },
+      "node": {
+        "x": 138,
+        "y": 480
+      },
+      "positions": {
+        "method:exercise": {
+          "x": -79.7,
+          "y": 28.7
+        },
+        "method:운동": {
+          "x": 246.9,
+          "y": 6.1
+        },
+        "concept:혈당 조절": {
+          "x": 187.5,
+          "y": 60.5
+        },
+        "concept:blood glucose control": {
+          "x": -201.2,
+          "y": 64.8
+        },
+        "concept:치아우식증": {
+          "x": 106.4,
+          "y": 147.4
+        },
+        "concept:공복혈당장애": {
+          "x": 9,
+          "y": 75
+        },
+        "concept:smoking": {
+          "x": -133.1,
+          "y": -164.4
+        },
+        "concept:dental caries": {
+          "x": 96.8,
+          "y": -107.2
+        },
+        "concept:suspected diabetes": {
+          "x": -34.7,
+          "y": -228.4
+        },
+        "concept:dental decay": {
+          "x": 26.6,
+          "y": -146.5
+        },
+        "concept:합성 개념 하나": {
+          "x": 5,
+          "y": 241.4
+        },
+        "concept:합성 개념 둘": {
+          "x": 24.4,
+          "y": -4
+        },
+        "concept:합성 개념 셋": {
+          "x": 194.3,
+          "y": 140.7
+        },
+        "concept:합성 개념 넷": {
+          "x": 165.2,
+          "y": 215.8
+        },
+        "concept:합성 개념 다섯": {
+          "x": 129.1,
+          "y": 54.5
+        },
+        "concept:합성 개념 여섯": {
+          "x": 84.2,
+          "y": 227.2
+        },
+        "concept:나중 추출 개념": {
+          "x": 129.3,
+          "y": 171.1
+        },
+        "concept:type 2 diabetes": {
+          "x": 15.4,
+          "y": -55.1
+        },
+        "note:sources/워크숍 연구.md": {
+          "x": 95.1,
+          "y": 3.6
+        },
+        "note:sources/second study.md": {
+          "x": -183.1,
+          "y": -15.8
+        },
+        "note:sources/소수점 연구.md": {
+          "x": 26.2,
+          "y": 153.7
+        },
+        "note:sources/추가 그래프.md": {
+          "x": 73.7,
+          "y": 112.9
+        },
+        "note:sources/decimals.md": {
+          "x": -53.8,
+          "y": -150.2
+        },
+        "concept:마지막 개념 하나": {
+          "x": -42.57302410019985,
+          "y": -29.92832246199665
+        },
+        "concept:마지막 개념 둘": {
+          "x": -105.268469829564,
+          "y": -108.81061572530731
+        },
+        "concept:마지막 개념 셋": {
+          "x": -189.5538742200821,
+          "y": -96.04087180203965
+        },
+        "concept:마지막 개념 넷": {
+          "x": -268.87291023869204,
+          "y": -109.77915863404515
+        },
+        "concept:마지막 개념 다섯": {
+          "x": 269.3114603867136,
+          "y": 111.48475037497536
+        },
+        "concept:마지막 개념 여섯": {
+          "x": 149.2085932251842,
+          "y": 294.6956583682675
+        },
+        "note:sources/마지막 추가.md": {
+          "x": -125.33211782044692,
+          "y": -30.851010612800877
+        },
+        "concept:고정 개념 하나": {
+          "x": 154.34574771478117,
+          "y": -50.89946217823163
+        },
+        "concept:고정 개념 둘": {
+          "x": -24.790243411593003,
+          "y": -110.68279964196606
+        },
+        "concept:고정 개념 셋": {
+          "x": 234.2738068035373,
+          "y": 39.00983863728964
+        },
+        "concept:고정 개념 넷": {
+          "x": -52.640145176721255,
+          "y": 126.77588726997084
+        },
+        "concept:고정 개념 다섯": {
+          "x": -126.3125580027651,
+          "y": 94.33169536465488
+        },
+        "concept:고정 개념 여섯": {
+          "x": 241.31946648526915,
+          "y": 241.99306820511845
+        },
+        "note:sources/고정 추가.md": {
+          "x": -157.5472514057529,
+          "y": 168.52498298571496
+        },
+        "concept:대기 개념 하나": {
+          "x": 70.68459689853889,
+          "y": -213.85575934018811
+        },
+        "concept:대기 개념 둘": {
+          "x": -125.94730641851848,
+          "y": 19.433831305858966
+        },
+        "concept:대기 개념 셋": {
+          "x": 327.39912563798555,
+          "y": 6.475195308895067
+        },
+        "concept:대기 개념 넷": {
+          "x": -263.68904099258754,
+          "y": -29.44624197070413
+        },
+        "concept:대기 개념 다섯": {
+          "x": -36.11837621120951,
+          "y": -26.95111870127656
+        },
+        "concept:대기 개념 여섯": {
+          "x": 70.03700316691163,
+          "y": 309.2596319896677
+        },
+        "note:sources/대기 추가.md": {
+          "x": -50.72118853228669,
+          "y": 52.21331695208608
+        }
+      }
+    },
+    "nodes": 44,
+    "selected": "concept:치아우식증",
+    "zoom": 0.37581320871174634,
+    "pan": {
+      "x": 120.80412321958568,
+      "y": 258.4242632898317
+    },
+    "node": {
+      "x": 138,
+      "y": 370.8899858257651
+    },
+    "nodeScreenY": 422.8899858257651,
+    "relations": 26,
+    "area": {
+      "left": 0,
+      "right": 276,
+      "top": 36,
+      "bottom": 394.40625
+    },
+    "canvas": {
+      "width": 276,
+      "height": 816,
+      "top": 52
+    },
+    "inspector": {
+      "x": 1148,
+      "y": 446.40625,
+      "width": 284,
+      "height": 445.59375,
+      "top": 446.40625,
+      "right": 1432,
+      "bottom": 892,
+      "left": 1148
+    },
+    "body": {
+      "height": 407,
+      "scrollHeight": 2225
+    },
+    "status": {
+      "x": 1264.328125,
+      "y": 873,
+      "width": 175.671875,
+      "height": 27,
+      "top": 873,
+      "right": 1440,
+      "bottom": 900,
+      "left": 1264.328125
+    },
+    "clearance": {
+      "lastRow": {
+        "x": 1157,
+        "y": 837.765625,
+        "width": 266,
+        "height": 16.8984375,
+        "top": 837.765625,
+        "right": 1423,
+        "bottom": 854.6640625,
+        "left": 1157
+      },
+      "statusTop": 873,
+      "paddingBottom": "36px",
+      "scrollTop": 1819,
+      "scrollHeight": 2225,
+      "clientHeight": 407
+    },
+    "oneHop": {
+      "zoomBefore": 0.37581320871174634,
+      "zoomAfter": 0.37581320871174634,
+      "selected": {
+        "x": 160.7906486265155,
+        "y": 313.8191302539431
+      },
+      "area": {
+        "left": 0,
+        "right": 276,
+        "top": 36,
+        "bottom": 394.40625
+      },
+      "visible": 32
+    }
+  },
+  "mainTab": {
+    "nodes": 44,
+    "width": 772,
+    "height": 778,
+    "before": {
+      "zoom": 0.5729331427290245,
+      "pan": {
+        "x": 528.3800620250815,
+        "y": 357.65944770810387
+      },
+      "positions": {
+        "method:exercise": {
+          "x": -79.7,
+          "y": 28.7
+        },
+        "method:운동": {
+          "x": 246.9,
+          "y": 6.1
+        },
+        "concept:혈당 조절": {
+          "x": 187.5,
+          "y": 60.5
+        },
+        "concept:blood glucose control": {
+          "x": -201.2,
+          "y": 64.8
+        },
+        "concept:치아우식증": {
+          "x": 106.4,
+          "y": 147.4
+        },
+        "concept:공복혈당장애": {
+          "x": 9,
+          "y": 75
+        },
+        "concept:smoking": {
+          "x": -133.1,
+          "y": -164.4
+        },
+        "concept:dental caries": {
+          "x": 96.8,
+          "y": -107.2
+        },
+        "concept:suspected diabetes": {
+          "x": -34.7,
+          "y": -228.4
+        },
+        "concept:dental decay": {
+          "x": 26.6,
+          "y": -146.5
+        },
+        "concept:합성 개념 하나": {
+          "x": 5,
+          "y": 241.4
+        },
+        "concept:합성 개념 둘": {
+          "x": 24.4,
+          "y": -4
+        },
+        "concept:합성 개념 셋": {
+          "x": 194.3,
+          "y": 140.7
+        },
+        "concept:합성 개념 넷": {
+          "x": 165.2,
+          "y": 215.8
+        },
+        "concept:합성 개념 다섯": {
+          "x": 129.1,
+          "y": 54.5
+        },
+        "concept:합성 개념 여섯": {
+          "x": 84.2,
+          "y": 227.2
+        },
+        "concept:나중 추출 개념": {
+          "x": 129.3,
+          "y": 171.1
+        },
+        "concept:type 2 diabetes": {
+          "x": 15.4,
+          "y": -55.1
+        },
+        "note:sources/워크숍 연구.md": {
+          "x": 95.1,
+          "y": 3.6
+        },
+        "note:sources/second study.md": {
+          "x": -183.1,
+          "y": -15.8
+        },
+        "note:sources/소수점 연구.md": {
+          "x": 26.2,
+          "y": 153.7
+        },
+        "note:sources/추가 그래프.md": {
+          "x": 73.7,
+          "y": 112.9
+        },
+        "note:sources/decimals.md": {
+          "x": -53.8,
+          "y": -150.2
+        },
+        "concept:마지막 개념 하나": {
+          "x": -42.57302410019985,
+          "y": -29.92832246199665
+        },
+        "concept:마지막 개념 둘": {
+          "x": -105.268469829564,
+          "y": -108.81061572530731
+        },
+        "concept:마지막 개념 셋": {
+          "x": -189.5538742200821,
+          "y": -96.04087180203965
+        },
+        "concept:마지막 개념 넷": {
+          "x": -268.87291023869204,
+          "y": -109.77915863404515
+        },
+        "concept:마지막 개념 다섯": {
+          "x": 269.3114603867136,
+          "y": 111.48475037497536
+        },
+        "concept:마지막 개념 여섯": {
+          "x": 149.2085932251842,
+          "y": 294.6956583682675
+        },
+        "note:sources/마지막 추가.md": {
+          "x": -125.33211782044692,
+          "y": -30.851010612800877
+        },
+        "concept:고정 개념 하나": {
+          "x": 154.34574771478117,
+          "y": -50.89946217823163
+        },
+        "concept:고정 개념 둘": {
+          "x": -24.790243411593003,
+          "y": -110.68279964196606
+        },
+        "concept:고정 개념 셋": {
+          "x": 234.2738068035373,
+          "y": 39.00983863728964
+        },
+        "concept:고정 개념 넷": {
+          "x": -52.640145176721255,
+          "y": 126.77588726997084
+        },
+        "concept:고정 개념 다섯": {
+          "x": -126.3125580027651,
+          "y": 94.33169536465488
+        },
+        "concept:고정 개념 여섯": {
+          "x": 241.31946648526915,
+          "y": 241.99306820511845
+        },
+        "note:sources/고정 추가.md": {
+          "x": -157.5472514057529,
+          "y": 168.52498298571496
+        },
+        "concept:대기 개념 하나": {
+          "x": 70.68459689853889,
+          "y": -213.85575934018811
+        },
+        "concept:대기 개념 둘": {
+          "x": -125.94730641851848,
+          "y": 19.433831305858966
+        },
+        "concept:대기 개념 셋": {
+          "x": 327.39912563798555,
+          "y": 6.475195308895067
+        },
+        "concept:대기 개념 넷": {
+          "x": -263.68904099258754,
+          "y": -29.44624197070413
+        },
+        "concept:대기 개념 다섯": {
+          "x": -36.11837621120951,
+          "y": -26.95111870127656
+        },
+        "concept:대기 개념 여섯": {
+          "x": 70.03700316691163,
+          "y": 309.2596319896677
+        },
+        "note:sources/대기 추가.md": {
+          "x": -50.72118853228669,
+          "y": 52.21331695208608
+        }
+      }
+    },
+    "after": {
+      "zoom": 0.5729331427290245,
+      "pan": {
+        "x": 528.3800620250815,
+        "y": 357.65944770810387
+      },
+      "selected": "concept:합성 개념 하나"
+    },
+    "open": {
+      "left": 316,
+      "right": 772,
+      "top": 0,
+      "bottom": 778
+    },
+    "inspector": {
+      "x": 352,
+      "y": 134.171875,
+      "width": 320,
+      "height": 375.4609375,
+      "top": 134.171875,
+      "right": 672,
+      "bottom": 509.6328125,
+      "left": 352
+    },
+    "node": {
+      "x": 531.2447277387266,
+      "y": 495.96550836289043
+    }
+  },
+  "review": {
+    "blockedRenders": 0,
+    "correctedRenders": 0,
+    "completion": "All sources reviewed: Sources/워크숍 연구.md\n\nRelationship correction saved. The graph inspector will update when this review closes.\n\nUndo correction\nDone",
+    "rendersAfterClose": [
+      {
+        "at": 39399.89999999851,
+        "done": 39440.099999997765,
+        "nodes": 23
+      }
+    ],
+    "selectedEdge": "concept:type 2 diabetes->method:exercise:benefits from",
+    "inspector": "Type 2 diabetes\nCorrected: Type 2 diabetes → benefits from → Exercise\nUndo correction\nType 2 diabetes → benefits from → Exercise\nReview\n\nType 2 diabetes does not cause Exercise; Exercise helps manage Type 2 diabetes.\n\nType 2 diabetes\nCONCEPT\nExercise\nMETHOD\nSupporting sources (1)\n워크숍 연구"
+  },
+  "mergeAndUndo": {
+    "comparison": {
+      "text": "Merge this entity\nT2DM\n\nCONCEPT · 2 relations\n\nAn abbreviation for Type 2 diabetes.\n\nAliases: None\n\nSource notes (2)\nKeep this entity\nType 2 diabetes\n\nCONCEPT · 2 relations\n\nThe condition also abbreviated T2DM.\n\nAliases: None\n\nSource notes (1)\n\n“T2DM” becomes an alias of “Type 2 diabetes”; 2 relations move; 1 duplicate relation combines.\n\n1 relation will point back to the surviving entity. The evidence will be kept.\n\nChoose another\nSwap survivor\nCancel\nConfirm merge",
+      "blocked": true
+    },
+    "merge": {
+      "nodes": 22,
+      "cache": 22,
+      "picking": false,
+      "blocked": false,
+      "selection": "concept:type 2 diabetes",
+      "undo": true,
+      "inspector": "Type 2 diabetes\nMerged “T2DM” into “Type 2 diabetes”.\nUndo merge\nCorrected: Type 2 diabetes → benefits from → Exercise\nUndo correction\nCONCEPT (5 CONNECTIONS)\nDescription\nMerge into…\nAll\n1 hop\n2 hops\nSearch around\nFind more literature…\nPath to…\nRELATIONSHIPS (2)\n→ also called\nType 2 diabetes\nCONCEPT\nReview\nType 2 diabetes is also called T2DM.\nSupporting sources (1)\n→ benefits from\nExercise\nMETHOD\nReview\nType 2 diabetes does not cause Exercise; Exercise helps manage Type 2 diabetes.\nSupporting sources (2)\nNote mentions (2)\nFOUND IN (2)\n워크숍 연구\nSecond study",
+      "renders": [
+        {
+          "at": 33216.300000000745,
+          "done": 33249.5,
+          "nodes": 22
+        },
+        {
+          "at": 56412.800000000745,
+          "done": 56460.60000000149,
+          "nodes": 23
+        }
+      ]
+    },
+    "undo": {
+      "nodes": 23,
+      "cache": 23,
+      "maxMovement": 0,
+      "entityNotesUnchanged": true,
+      "positions": {
+        "method:exercise": {
+          "x": -79.7,
+          "y": 28.7
+        },
+        "method:운동": {
+          "x": 246.9,
+          "y": 6.1
+        },
+        "concept:혈당 조절": {
+          "x": 187.5,
+          "y": 60.5
+        },
+        "concept:blood glucose control": {
+          "x": -201.2,
+          "y": 64.8
+        },
+        "concept:치아우식증": {
+          "x": 106.4,
+          "y": 147.4
+        },
+        "concept:공복혈당장애": {
+          "x": 9,
+          "y": 75
+        },
+        "concept:smoking": {
+          "x": -133.1,
+          "y": -164.4
+        },
+        "concept:dental caries": {
+          "x": 96.8,
+          "y": -107.2
+        },
+        "concept:suspected diabetes": {
+          "x": -34.7,
+          "y": -228.4
+        },
+        "concept:dental decay": {
+          "x": 26.6,
+          "y": -146.5
+        },
+        "concept:합성 개념 하나": {
+          "x": 5,
+          "y": 241.4
+        },
+        "concept:합성 개념 둘": {
+          "x": 24.4,
+          "y": -4
+        },
+        "concept:합성 개념 셋": {
+          "x": 194.3,
+          "y": 140.7
+        },
+        "concept:합성 개념 넷": {
+          "x": 165.2,
+          "y": 215.8
+        },
+        "concept:합성 개념 다섯": {
+          "x": 129.1,
+          "y": 54.5
+        },
+        "concept:합성 개념 여섯": {
+          "x": 84.2,
+          "y": 227.2
+        },
+        "concept:type 2 diabetes": {
+          "x": 15.4,
+          "y": -55.1
+        },
+        "concept:t2dm": {
+          "x": -63.7,
+          "y": -70.3
+        },
+        "note:sources/워크숍 연구.md": {
+          "x": 95.1,
+          "y": 3.6
+        },
+        "note:sources/second study.md": {
+          "x": -183.1,
+          "y": -15.8
+        },
+        "note:sources/소수점 연구.md": {
+          "x": 26.2,
+          "y": 153.7
+        },
+        "note:sources/추가 그래프.md": {
+          "x": 73.7,
+          "y": 112.9
+        },
+        "note:sources/decimals.md": {
+          "x": -53.8,
+          "y": -150.2
+        }
+      },
+      "noteByteDifferences": []
+    }
+  },
+  "refusedUndo": {
+    "nodes": 23,
+    "cache": 23,
+    "refusal": "The merged entities changed after this merge. Undo would overwrite later work.",
+    "undoAvailable": false,
+    "button": false,
+    "notices": [
+      "The merged entities changed after this merge. Undo would overwrite later work."
+    ]
+  },
+  "expandedInspector": {
+    "before": {
+      "nodes": 44,
+      "cache": 44,
+      "notes": 8,
+      "positions": {
+        "method:exercise": {
+          "x": -79.7,
+          "y": 28.7
+        },
+        "method:운동": {
+          "x": 246.9,
+          "y": 6.1
+        },
+        "concept:혈당 조절": {
+          "x": 187.5,
+          "y": 60.5
+        },
+        "concept:blood glucose control": {
+          "x": -201.2,
+          "y": 64.8
+        },
+        "concept:치아우식증": {
+          "x": 106.4,
+          "y": 147.4
+        },
+        "concept:공복혈당장애": {
+          "x": 9,
+          "y": 75
+        },
+        "concept:smoking": {
+          "x": -133.1,
+          "y": -164.4
+        },
+        "concept:dental caries": {
+          "x": 96.8,
+          "y": -107.2
+        },
+        "concept:suspected diabetes": {
+          "x": -34.7,
+          "y": -228.4
+        },
+        "concept:dental decay": {
+          "x": 26.6,
+          "y": -146.5
+        },
+        "concept:합성 개념 하나": {
+          "x": 5,
+          "y": 241.4
+        },
+        "concept:합성 개념 둘": {
+          "x": 24.4,
+          "y": -4
+        },
+        "concept:합성 개념 셋": {
+          "x": 194.3,
+          "y": 140.7
+        },
+        "concept:합성 개념 넷": {
+          "x": 165.2,
+          "y": 215.8
+        },
+        "concept:합성 개념 다섯": {
+          "x": 129.1,
+          "y": 54.5
+        },
+        "concept:합성 개념 여섯": {
+          "x": 84.2,
+          "y": 227.2
+        },
+        "concept:나중 추출 개념": {
+          "x": 129.3,
+          "y": 171.1
+        },
+        "concept:type 2 diabetes": {
+          "x": 15.4,
+          "y": -55.1
+        },
+        "concept:마지막 개념 하나": {
+          "x": -42.6,
+          "y": -29.9
+        },
+        "concept:마지막 개념 둘": {
+          "x": -105.3,
+          "y": -108.8
+        },
+        "concept:마지막 개념 셋": {
+          "x": -189.6,
+          "y": -96
+        },
+        "concept:마지막 개념 넷": {
+          "x": -268.9,
+          "y": -109.8
+        },
+        "concept:마지막 개념 다섯": {
+          "x": 269.3,
+          "y": 111.5
+        },
+        "concept:마지막 개념 여섯": {
+          "x": 149.2,
+          "y": 294.7
+        },
+        "concept:고정 개념 하나": {
+          "x": 154.3,
+          "y": -50.9
+        },
+        "concept:고정 개념 둘": {
+          "x": -24.8,
+          "y": -110.7
+        },
+        "concept:고정 개념 셋": {
+          "x": 234.3,
+          "y": 39
+        },
+        "concept:고정 개념 넷": {
+          "x": -52.6,
+          "y": 126.8
+        },
+        "concept:고정 개념 다섯": {
+          "x": -126.3,
+          "y": 94.3
+        },
+        "concept:고정 개념 여섯": {
+          "x": 241.3,
+          "y": 242
+        },
+        "concept:대기 개념 하나": {
+          "x": 70.7,
+          "y": -213.9
+        },
+        "concept:대기 개념 둘": {
+          "x": -125.9,
+          "y": 19.4
+        },
+        "concept:대기 개념 셋": {
+          "x": 327.4,
+          "y": 6.5
+        },
+        "concept:대기 개념 넷": {
+          "x": -263.7,
+          "y": -29.4
+        },
+        "concept:대기 개념 다섯": {
+          "x": -36.1,
+          "y": -27
+        },
+        "concept:대기 개념 여섯": {
+          "x": 70,
+          "y": 309.3
+        },
+        "note:sources/워크숍 연구.md": {
+          "x": 95.1,
+          "y": 3.6
+        },
+        "note:sources/second study.md": {
+          "x": -183.1,
+          "y": -15.8
+        },
+        "note:sources/소수점 연구.md": {
+          "x": 26.2,
+          "y": 153.7
+        },
+        "note:sources/추가 그래프.md": {
+          "x": 73.7,
+          "y": 112.9
+        },
+        "note:sources/마지막 추가.md": {
+          "x": -125.3,
+          "y": -30.9
+        },
+        "note:sources/고정 추가.md": {
+          "x": -157.5,
+          "y": 168.5
+        },
+        "note:sources/대기 추가.md": {
+          "x": -50.7,
+          "y": 52.2
+        },
+        "note:sources/decimals.md": {
+          "x": -53.8,
+          "y": -150.2
+        }
+      },
+      "zoom": 0.32911778150236176,
+      "pan": {
+        "x": 129.03154045406063,
+        "y": 392.0696776393551
+      },
+      "selected": "concept:치아우식증",
+      "edge": null,
+      "trail": [
+        "concept:type 2 diabetes"
+      ],
+      "query": "치아",
+      "searchActive": true,
+      "inspectorScroll": 120,
+      "extent": {
+        "x1": -278.9,
+        "y1": -236.4937910621182,
+        "x2": 337.4,
+        "y2": 319.3,
+        "w": 616.3,
+        "h": 555.7937910621182
+      }
+    },
+    "after": {
+      "nodes": 44,
+      "cache": 44,
+      "notes": 8,
+      "positions": {
+        "method:exercise": {
+          "x": -79.7,
+          "y": 28.7
+        },
+        "method:운동": {
+          "x": 246.9,
+          "y": 6.1
+        },
+        "concept:혈당 조절": {
+          "x": 187.5,
+          "y": 60.5
+        },
+        "concept:blood glucose control": {
+          "x": -201.2,
+          "y": 64.8
+        },
+        "concept:치아우식증": {
+          "x": 106.4,
+          "y": 147.4
+        },
+        "concept:공복혈당장애": {
+          "x": 9,
+          "y": 75
+        },
+        "concept:smoking": {
+          "x": -133.1,
+          "y": -164.4
+        },
+        "concept:dental caries": {
+          "x": 96.8,
+          "y": -107.2
+        },
+        "concept:suspected diabetes": {
+          "x": -34.7,
+          "y": -228.4
+        },
+        "concept:dental decay": {
+          "x": 26.6,
+          "y": -146.5
+        },
+        "concept:합성 개념 하나": {
+          "x": 5,
+          "y": 241.4
+        },
+        "concept:합성 개념 둘": {
+          "x": 24.4,
+          "y": -4
+        },
+        "concept:합성 개념 셋": {
+          "x": 194.3,
+          "y": 140.7
+        },
+        "concept:합성 개념 넷": {
+          "x": 165.2,
+          "y": 215.8
+        },
+        "concept:합성 개념 다섯": {
+          "x": 129.1,
+          "y": 54.5
+        },
+        "concept:합성 개념 여섯": {
+          "x": 84.2,
+          "y": 227.2
+        },
+        "concept:나중 추출 개념": {
+          "x": 129.3,
+          "y": 171.1
+        },
+        "concept:type 2 diabetes": {
+          "x": 15.4,
+          "y": -55.1
+        },
+        "concept:마지막 개념 하나": {
+          "x": -42.6,
+          "y": -29.9
+        },
+        "concept:마지막 개념 둘": {
+          "x": -105.3,
+          "y": -108.8
+        },
+        "concept:마지막 개념 셋": {
+          "x": -189.6,
+          "y": -96
+        },
+        "concept:마지막 개념 넷": {
+          "x": -268.9,
+          "y": -109.8
+        },
+        "concept:마지막 개념 다섯": {
+          "x": 269.3,
+          "y": 111.5
+        },
+        "concept:마지막 개념 여섯": {
+          "x": 149.2,
+          "y": 294.7
+        },
+        "concept:고정 개념 하나": {
+          "x": 154.3,
+          "y": -50.9
+        },
+        "concept:고정 개념 둘": {
+          "x": -24.8,
+          "y": -110.7
+        },
+        "concept:고정 개념 셋": {
+          "x": 234.3,
+          "y": 39
+        },
+        "concept:고정 개념 넷": {
+          "x": -52.6,
+          "y": 126.8
+        },
+        "concept:고정 개념 다섯": {
+          "x": -126.3,
+          "y": 94.3
+        },
+        "concept:고정 개념 여섯": {
+          "x": 241.3,
+          "y": 242
+        },
+        "concept:대기 개념 하나": {
+          "x": 70.7,
+          "y": -213.9
+        },
+        "concept:대기 개념 둘": {
+          "x": -125.9,
+          "y": 19.4
+        },
+        "concept:대기 개념 셋": {
+          "x": 327.4,
+          "y": 6.5
+        },
+        "concept:대기 개념 넷": {
+          "x": -263.7,
+          "y": -29.4
+        },
+        "concept:대기 개념 다섯": {
+          "x": -36.1,
+          "y": -27
+        },
+        "concept:대기 개념 여섯": {
+          "x": 70,
+          "y": 309.3
+        },
+        "note:sources/워크숍 연구.md": {
+          "x": 95.1,
+          "y": 3.6
+        },
+        "note:sources/second study.md": {
+          "x": -183.1,
+          "y": -15.8
+        },
+        "note:sources/소수점 연구.md": {
+          "x": 26.2,
+          "y": 153.7
+        },
+        "note:sources/추가 그래프.md": {
+          "x": 73.7,
+          "y": 112.9
+        },
+        "note:sources/마지막 추가.md": {
+          "x": -125.3,
+          "y": -30.9
+        },
+        "note:sources/고정 추가.md": {
+          "x": -157.5,
+          "y": 168.5
+        },
+        "note:sources/대기 추가.md": {
+          "x": -50.7,
+          "y": 52.2
+        },
+        "note:sources/decimals.md": {
+          "x": -53.8,
+          "y": -150.2
+        }
+      },
+      "zoom": 0.32911778150236176,
+      "pan": {
+        "x": 129.03154045406063,
+        "y": 392.0696776393551
+      },
+      "selected": "concept:치아우식증",
+      "edge": null,
+      "trail": [
+        "concept:type 2 diabetes"
+      ],
+      "query": "치아",
+      "searchActive": true,
+      "inspectorScroll": 120,
+      "extent": {
+        "x1": -278.9,
+        "y1": -236.4937910621182,
+        "x2": 337.4,
+        "y2": 319.3,
+        "w": 616.3,
+        "h": 555.7937910621182
+      }
+    },
+    "expandedBefore": [
+      "description",
+      "relation:concept:치아우식증->concept:합성 개념 하나:연결"
+    ],
+    "expandedAfter": [
+      "description",
+      "relation:concept:치아우식증->concept:합성 개념 하나:연결"
+    ],
+    "renders": [
+      {
+        "at": 4138.199999999255,
+        "done": 4174.29999999702,
+        "nodes": 44
+      }
+    ],
+    "events": [
+      {
+        "at": 3585.599999997765,
+        "nodes": 44
+      }
+    ]
+  },
+  "layout": {
+    "units": "node-centre coordinates; labels and selected-node styling excluded",
+    "afterPick": {
+      "width": 596.2720358766776,
+      "height": 537.6596319896677
+    },
+    "beforeSidebarTap": {
+      "width": 596.2720358766776,
+      "height": 537.6596319896677
+    },
+    "inMain": {
+      "width": 596.2720358766776,
+      "height": 537.6596319896677
+    },
+    "afterRestart": {
+      "width": 596.3,
+      "height": 537.7
+    },
+    "sidebarVsMainMaxMovement": 0.0,
+    "roundTripMaxMovement": 0.06162866033756267
+  },
+  "manualRefresh": {
+    "before": {
+      "zoom": 1.0848697242114886,
+      "pan": {
+        "x": 356.43730001523693,
+        "y": 336.4889374038002
+      },
+      "selected": "concept:치아우식증",
+      "scroll": 120
+    },
+    "after": {
+      "zoom": 1.0848697242114886,
+      "pan": {
+        "x": 356.43730001523693,
+        "y": 336.4889374038002
+      },
+      "selected": "concept:치아우식증",
+      "scroll": 120
+    },
+    "renders": 1,
+    "descriptionOpen": true
+  }
+}

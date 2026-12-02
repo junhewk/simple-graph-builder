@@ -192,8 +192,8 @@ function waitForLinkIndex(app: App, timeoutMs: number): Promise<void> {
 async function refreshNoteLayer(plugin: SimpleGraphBuilderPlugin, filesChanged: boolean): Promise<void> {
 	if (filesChanged) await waitForLinkIndex(plugin.app, 5000);
 	rebuildNoteLayer(plugin.graphCache, plugin.app);
+	plugin.graphChanged();
 	await plugin.graphCache.flush();
-	plugin.updateStatusBar();
 }
 
 function saveManifests(plugin: SimpleGraphBuilderPlugin): void {

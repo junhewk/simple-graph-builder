@@ -14,6 +14,7 @@ import { WriteGuard } from '../src/sync/write-guard';
 import { stripFrontmatter } from '../src/sync/note-content';
 import { DEFAULT_SETTINGS } from '../src/settings';
 import { SettingsSecrets } from '../src/secrets';
+import { GraphChanges } from '../src/graph/changes';
 import type { Settings } from '../src/types';
 import type SimpleGraphBuilderPlugin from '../src/main';
 
@@ -190,6 +191,8 @@ export function fakeSyncPlugin(settings: Partial<Settings> = {}, initialData?: R
 	let stored = initialData ? JSON.parse(JSON.stringify(initialData)) : null;
 
 	const plugin = {
+		graphChanges: new GraphChanges(),
+		graphChanged() { this.graphChanges.emit(); },
 		settings: { ...DEFAULT_SETTINGS, enableEntityNotes: true, enableRelatedWriteback: true, ...settings },
 		writeGuard: new WriteGuard(),
 		loadData: async () => (stored ? JSON.parse(JSON.stringify(stored)) : null),

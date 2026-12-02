@@ -196,6 +196,7 @@ export async function applyExtraction(
 	// Build the note layer: a NOTE node, its `mentions` edges, and `links to`
 	// edges for its [[wikilinks]]
 	const linksAdded = mergeNoteLayerIntoCache(plugin.graphCache, plugin.app, file, content);
+	plugin.graphChanged();
 	await plugin.graphCache.flush({ file, hash: bodyHash });
 
 	// Mirror the result into the vault as real links, when enabled. Ordering
@@ -230,6 +231,7 @@ export async function removeCurrentNoteFromGraph(plugin: SimpleGraphBuilderPlugi
 		.filter(node => node.sourceNotes.length === 1);
 
 	const { nodesRemoved, edgesRemoved } = removeNoteFromCache(plugin.graphCache, file.path);
+	plugin.graphChanged();
 
 	if (nodesRemoved > 0 || edgesRemoved > 0) {
 		try {
@@ -260,6 +262,7 @@ export async function removeCurrentNoteFromGraph(plugin: SimpleGraphBuilderPlugi
  */
 export async function clearAllGraphData(plugin: SimpleGraphBuilderPlugin): Promise<void> {
 	plugin.graphCache.clear();
+	plugin.graphChanged();
 	await plugin.graphCache.flush();
 	await clearHashes(plugin);
 	new Notice('All graph data cleared');

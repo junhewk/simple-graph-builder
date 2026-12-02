@@ -152,7 +152,6 @@ export class GraphWriter {
 		};
 		// An agent may have requested a shortened task or submitted only a subset.
 		const merged = await applyExtraction(this.plugin, file, content, result, { replace: false, settings });
-		this.plugin.updateStatusBar();
 
 		return {
 			note: file.path,

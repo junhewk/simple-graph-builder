@@ -8,7 +8,20 @@ This plugin builds a lightweight knowledge graph from users' Obsidian notes usin
 
 ![Graph View](https://raw.githubusercontent.com/junhewk/simple-graph-builder/master/docs/graph-view.png)
 
-## What's new in 0.12.3
+## What's new in 0.12.4
+
+- **Keep the open graph current.** Agent submissions, analysis, imports and other
+  graph changes appear automatically. Refreshes keep your camera, selection,
+  inspector, trail and search, and wait while you pick or review.
+- **Restore every node.** The first render after restart includes the rebuilt
+  note layer. **Show notes** still controls its visibility.
+- **See your sidebar selection.** A scrolling inspector leaves a usable graph
+  strip. Covered selections pan into it at the same zoom.
+
+See the [changelog](CHANGELOG.md) and
+[native acceptance report](docs/TESTING-0.12.4.md).
+
+### Passage and layout fixes (0.12.3)
 
 - **Read the complete supporting passage.** Decimal percentages, odds ratios,
   confidence intervals and abbreviations keep their full sentences in Korean

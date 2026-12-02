@@ -1,0 +1,321 @@
+{
+  "instructions": "Create each note with sourceText, call get_extraction_task for its current hash, then submit_extraction with note, hash, entities and relationships. Each batch adds six entities and one note when run once after the base + decimals seed.",
+  "batches": [
+    {
+      "note": "Sources/추가 그래프.md",
+      "sourceText": "# 합성 그래프 검증\n\n이 문서는 워크숍 소프트웨어 검증을 위한 합성 자료입니다.\n\n치아우식증은 합성 개념 하나와 연결된다. 치아우식증은 합성 개념 둘와 연결된다. 치아우식증은 합성 개념 셋와 연결된다. 치아우식증은 합성 개념 넷와 연결된다. 치아우식증은 합성 개념 다섯와 연결된다. 치아우식증은 합성 개념 여섯와 연결된다.\n나중 추출 개념은 치아우식증과 연결된다.\n\nT2DM은 나중 추출 개념과 연결된다. 이 문장은 합성 검증 자료이다.\n",
+      "entities": [
+        {
+          "name": "치아우식증",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "합성 개념 하나",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "합성 개념 둘",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "합성 개념 셋",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "합성 개념 넷",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "합성 개념 다섯",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "합성 개념 여섯",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        }
+      ],
+      "relationships": [
+        {
+          "source": "치아우식증",
+          "target": "합성 개념 하나",
+          "relationship": "연결",
+          "description": "치아우식증은 합성 개념 하나와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "합성 개념 둘",
+          "relationship": "연결",
+          "description": "치아우식증은 합성 개념 둘와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "합성 개념 셋",
+          "relationship": "연결",
+          "description": "치아우식증은 합성 개념 셋와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "합성 개념 넷",
+          "relationship": "연결",
+          "description": "치아우식증은 합성 개념 넷와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "합성 개념 다섯",
+          "relationship": "연결",
+          "description": "치아우식증은 합성 개념 다섯와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "합성 개념 여섯",
+          "relationship": "연결",
+          "description": "치아우식증은 합성 개념 여섯와 연결된다."
+        }
+      ]
+    },
+    {
+      "note": "Sources/마지막 추가.md",
+      "sourceText": "# 마지막 합성 검증\n\n치아우식증은 마지막 개념 하나와 연결된다. 치아우식증은 마지막 개념 둘와 연결된다. 치아우식증은 마지막 개념 셋와 연결된다. 치아우식증은 마지막 개념 넷와 연결된다. 치아우식증은 마지막 개념 다섯와 연결된다. 치아우식증은 마지막 개념 여섯와 연결된다.",
+      "entities": [
+        {
+          "name": "치아우식증",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "마지막 개념 하나",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "마지막 개념 둘",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "마지막 개념 셋",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "마지막 개념 넷",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "마지막 개념 다섯",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "마지막 개념 여섯",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        }
+      ],
+      "relationships": [
+        {
+          "source": "치아우식증",
+          "target": "마지막 개념 하나",
+          "relationship": "연결",
+          "description": "치아우식증은 마지막 개념 하나와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "마지막 개념 둘",
+          "relationship": "연결",
+          "description": "치아우식증은 마지막 개념 둘와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "마지막 개념 셋",
+          "relationship": "연결",
+          "description": "치아우식증은 마지막 개념 셋와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "마지막 개념 넷",
+          "relationship": "연결",
+          "description": "치아우식증은 마지막 개념 넷와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "마지막 개념 다섯",
+          "relationship": "연결",
+          "description": "치아우식증은 마지막 개념 다섯와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "마지막 개념 여섯",
+          "relationship": "연결",
+          "description": "치아우식증은 마지막 개념 여섯와 연결된다."
+        }
+      ]
+    },
+    {
+      "note": "Sources/고정 추가.md",
+      "sourceText": "# 고정 합성 검증\n\n치아우식증은 고정 개념 하나와 연결된다. 치아우식증은 고정 개념 둘와 연결된다. 치아우식증은 고정 개념 셋와 연결된다. 치아우식증은 고정 개념 넷와 연결된다. 치아우식증은 고정 개념 다섯와 연결된다. 치아우식증은 고정 개념 여섯와 연결된다.",
+      "entities": [
+        {
+          "name": "치아우식증",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "고정 개념 하나",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "고정 개념 둘",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "고정 개념 셋",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "고정 개념 넷",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "고정 개념 다섯",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "고정 개념 여섯",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        }
+      ],
+      "relationships": [
+        {
+          "source": "치아우식증",
+          "target": "고정 개념 하나",
+          "relationship": "연결",
+          "description": "치아우식증은 고정 개념 하나와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "고정 개념 둘",
+          "relationship": "연결",
+          "description": "치아우식증은 고정 개념 둘와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "고정 개념 셋",
+          "relationship": "연결",
+          "description": "치아우식증은 고정 개념 셋와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "고정 개념 넷",
+          "relationship": "연결",
+          "description": "치아우식증은 고정 개념 넷와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "고정 개념 다섯",
+          "relationship": "연결",
+          "description": "치아우식증은 고정 개념 다섯와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "고정 개념 여섯",
+          "relationship": "연결",
+          "description": "치아우식증은 고정 개념 여섯와 연결된다."
+        }
+      ]
+    },
+    {
+      "note": "Sources/대기 추가.md",
+      "sourceText": "# 대기 합성 검증\n\n치아우식증은 대기 개념 하나와 연결된다. 치아우식증은 대기 개념 둘와 연결된다. 치아우식증은 대기 개념 셋와 연결된다. 치아우식증은 대기 개념 넷와 연결된다. 치아우식증은 대기 개념 다섯와 연결된다. 치아우식증은 대기 개념 여섯와 연결된다.",
+      "entities": [
+        {
+          "name": "치아우식증",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "대기 개념 하나",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "대기 개념 둘",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "대기 개념 셋",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "대기 개념 넷",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "대기 개념 다섯",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        },
+        {
+          "name": "대기 개념 여섯",
+          "entity_type": "CONCEPT",
+          "description": "Synthetic acceptance fixture"
+        }
+      ],
+      "relationships": [
+        {
+          "source": "치아우식증",
+          "target": "대기 개념 하나",
+          "relationship": "연결",
+          "description": "치아우식증은 대기 개념 하나와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "대기 개념 둘",
+          "relationship": "연결",
+          "description": "치아우식증은 대기 개념 둘와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "대기 개념 셋",
+          "relationship": "연결",
+          "description": "치아우식증은 대기 개념 셋와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "대기 개념 넷",
+          "relationship": "연결",
+          "description": "치아우식증은 대기 개념 넷와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "대기 개념 다섯",
+          "relationship": "연결",
+          "description": "치아우식증은 대기 개념 다섯와 연결된다."
+        },
+        {
+          "source": "치아우식증",
+          "target": "대기 개념 여섯",
+          "relationship": "연결",
+          "description": "치아우식증은 대기 개념 여섯와 연결된다."
+        }
+      ]
+    }
+  ]
+}

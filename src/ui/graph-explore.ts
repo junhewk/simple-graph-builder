@@ -261,6 +261,7 @@ export class GraphInspector {
 	/** Header only, so a narrow pane can show the graph behind it. */
 	private collapsed = false;
 	private data: InspectorData | null = null;
+	private detailStates = new Map<string, boolean>();
 
 	constructor(parent: HTMLElement, private readonly callbacks: InspectorCallbacks) {
 		this.el = parent.createDiv({ cls: 'sgb-graph-panel sgb-graph-inspector' });
@@ -268,7 +269,14 @@ export class GraphInspector {
 	}
 
 	show(data: InspectorData | null): void {
-		if (data?.node.id !== this.data?.node.id) this.showAllRelations = false;
+		if (data?.node.id !== this.data?.node.id || data?.relationship?.edgeId !== this.data?.relationship?.edgeId) {
+			this.showAllRelations = false;
+			this.detailStates.clear();
+		} else {
+			for (const details of Array.from(this.el.querySelectorAll<HTMLDetailsElement>('details[data-sgb-detail]'))) {
+				this.detailStates.set(details.dataset.sgbDetail!, details.open);
+			}
+		}
 		this.data = data;
 		this.el.empty();
 		if (!data) {
@@ -307,7 +315,7 @@ export class GraphInspector {
 			if (rel.detail) body.createEl('p', { text: rel.detail });
 			renderNodeRow(body, rel.subject, () => this.callbacks.onNavigate(rel.subject), path => this.callbacks.onOpenNote(path));
 			renderNodeRow(body, rel.object, () => this.callbacks.onNavigate(rel.object), path => this.callbacks.onOpenNote(path));
-			this.renderEvidence(body, rel.evidence, true);
+			this.renderEvidence(body, rel.evidence, `relationship:${rel.edgeId}`, true);
 			return;
 		}
 
@@ -318,7 +326,7 @@ export class GraphInspector {
 			text: `${data.node.type} (${data.degree} connection${data.degree === 1 ? '' : 's'})`,
 		});
 		if (data.description) {
-			const description = body.createEl('details', { cls: 'sgb-graph-inspector-description' });
+			const description = this.details(body, 'description', 'sgb-graph-inspector-description');
 			description.createEl('summary', { text: 'Description' });
 			description.createDiv({ text: data.description });
 		}
@@ -327,6 +335,12 @@ export class GraphInspector {
 		if (data.path) this.renderPath(body, data.path);
 		this.renderRelations(body, data);
 		this.renderNotes(body, data);
+	}
+
+	private details(parent: HTMLElement, key: string, cls: string, open = false): HTMLDetailsElement {
+		const details = parent.createEl('details', { cls, attr: { 'data-sgb-detail': key } });
+		details.open = this.detailStates.get(key) ?? open;
+		return details;
 	}
 
 	private feedback(parent: HTMLElement, text: string, label: string, action: () => void): void {
@@ -412,7 +426,7 @@ export class GraphInspector {
 			}
 			renderNodeRow(list, step.node, () => this.callbacks.onNavigate(step.node), path => this.callbacks.onOpenNote(path));
 			if (step.via?.detail) list.createDiv({ text: step.via.detail, cls: 'sgb-graph-node-reason' });
-			this.renderEvidence(list, step.via?.evidence);
+			this.renderEvidence(list, step.via?.evidence, `path:${step.via?.edgeId ?? ''}`);
 		}
 	}
 
@@ -422,7 +436,7 @@ export class GraphInspector {
 		const mentions = data.relations.filter(relation => relation.mention);
 		if (entities.length) this.relationGroup(parent, entities);
 		if (mentions.length) {
-			const details = parent.createEl('details', { cls: 'sgb-graph-mentions' });
+			const details = this.details(parent, 'mentions', 'sgb-graph-mentions');
 			details.createEl('summary', { text: `Note mentions (${mentions.length})` });
 			this.relationGroup(details, mentions);
 		}
@@ -455,7 +469,7 @@ export class GraphInspector {
 				const row = renderNodeRow(parent, relation.other, () => this.callbacks.onNavigate(relation.other, relation.edgeId), path => this.callbacks.onOpenNote(path));
 				if (relation.reviewable) this.reviewButton(row.querySelector<HTMLElement>('.sgb-graph-node-row-line') ?? row, relation.edgeId);
 				if (relation.detail) row.createDiv({ cls: 'sgb-graph-node-reason', text: relation.detail });
-				this.renderEvidence(row, relation.evidence);
+				this.renderEvidence(row, relation.evidence, `relation:${relation.edgeId}`);
 				shown++;
 			}
 		}
@@ -483,10 +497,9 @@ export class GraphInspector {
 		}
 	}
 
-	private renderEvidence(parent: HTMLElement, evidence?: { path: string; quote?: string }[], open = false): void {
+	private renderEvidence(parent: HTMLElement, evidence: { path: string; quote?: string }[] | undefined, key: string, open = false): void {
 		if (!evidence?.length) return;
-		const details = parent.createEl('details', { cls: 'sgb-graph-evidence' });
-		details.open = open;
+		const details = this.details(parent, key, 'sgb-graph-evidence', open);
 		details.addEventListener('click', event => event.stopPropagation());
 		details.createEl('summary', { text: `Supporting sources (${new Set(evidence.map(ref => ref.path)).size})` });
 		for (const ref of evidence) {

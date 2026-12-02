@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.12.4 - Keep the graph view current and visible
+
+- **See graph changes as they arrive.** Open views refresh after agent
+  extraction, analysis, imports, removal, clearing and note-layer repair.
+  Bursts share one debounced redraw; picking and review/merge dialogs defer it.
+- **Keep your place.** Refreshes retain the camera, selection, inspector scroll,
+  trail and search. New nodes settle around fixed existing positions. Automatic
+  fitting stops when you take over the camera; **Open graph view** still refreshes.
+- **Restore the whole graph.** The first canvas render waits for startup's
+  note-layer repair, including note nodes unless **Show notes** is off.
+- **Keep sidebar selections visible.** The inspector scrolls inside one cap,
+  leaving at least 40% of the canvas or 200 px above it when space permits.
+  Covered selections pan into the strip at the same zoom, respecting reduced
+  motion. Wide panes keep their existing selection behavior.
+
+See [the 0.12.4 acceptance report](docs/TESTING-0.12.4.md).
+
 ## 0.12.3 - Keep decimal passages and graph positions intact
 
 - **Review the whole supporting sentence.** Decimal percentages, odds ratios,

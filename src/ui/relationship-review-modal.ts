@@ -18,10 +18,13 @@ function errorMessage(error: unknown): string {
 }
 
 export class EntityRelationshipPicker extends FuzzySuggestModal<OntologyEdge> {
+	private releaseRefresh?: () => void;
 	constructor(private readonly plugin: SimpleGraphBuilderPlugin, private readonly nodeId: string) {
 		super(plugin.app);
 		this.setPlaceholder('Choose a relationship to review…');
 	}
+	onOpen(): void { this.releaseRefresh = this.plugin.graphChanges.hold(); super.onOpen(); }
+	onClose(): void { super.onClose(); this.releaseRefresh?.(); }
 	getItems(): OntologyEdge[] {
 		return [...new Map(this.plugin.graphCache.getConnectedEdges(this.nodeId)
 			.filter(edge => relationshipReviewSources(this.plugin, edge.id).length).map(edge => [edge.id, edge])).values()];
@@ -68,6 +71,7 @@ export async function undoRelationshipReview(plugin: SimpleGraphBuilderPlugin): 
 }
 
 class RelationshipReviewModal extends Modal {
+	private releaseRefresh?: () => void;
 	private closed = false;
 	private busy = false;
 	private changed = false;
@@ -86,6 +90,7 @@ class RelationshipReviewModal extends Modal {
 	}
 
 	onOpen(): void {
+		this.releaseRefresh = this.plugin.graphChanges.hold();
 		this.contentEl.addClass('sgb-relationship-review');
 		this.setTitle(this.manual ? 'Review relationship' : 'Relationship review');
 		if (this.manual) void this.loadSource(this.selected);
@@ -95,6 +100,7 @@ class RelationshipReviewModal extends Modal {
 	onClose(): void {
 		this.closed = true;
 		this.contentEl.empty();
+		this.releaseRefresh?.();
 		if (this.changed && !this.busy) this.plugin.refreshRelationshipViews();
 	}
 
@@ -140,7 +146,7 @@ class RelationshipReviewModal extends Modal {
 		const progress = remaining.length ? `Source ${sources.indexOf(this.selected) + 1} of ${sources.length}` : 'All sources reviewed';
 		this.contentEl.createEl('p', { cls: 'sgb-review-progress', text: `${progress}: ${this.selected}` });
 		if (this.saved) {
-			this.contentEl.createEl('p', { text: 'Relationship correction saved. The graph inspector has been updated.', attr: { role: 'status' } });
+			this.contentEl.createEl('p', { text: 'Relationship correction saved. The graph inspector will update when this review closes.', attr: { role: 'status' } });
 			new Setting(this.contentEl)
 				.addButton(button => button.setButtonText('Undo correction').onClick(() => void undoRelationshipReview(this.plugin)))
 				.addButton(button => button.setButtonText('Done').onClick(() => this.close()));

@@ -1117,6 +1117,7 @@ export class SettingsTab extends PluginSettingTab {
 								const message = 'Clear all graph data and analysis history? This cannot be undone.';
 								void new ConfirmModal(this.app, message, async () => {
 									this.plugin.graphCache.clear();
+									this.plugin.graphChanged();
 									await this.plugin.graphCache.flush();
 									await clearHashes(this.plugin);
 									new Notice('Graph data cleared');
@@ -1737,6 +1738,7 @@ export class SettingsTab extends PluginSettingTab {
 							'This action cannot be undone.';
 						void new ConfirmModal(this.app, message, async () => {
 							this.plugin.graphCache.clear();
+							this.plugin.graphChanged();
 							await this.plugin.graphCache.flush();
 							await clearHashes(this.plugin);
 							new Notice('Graph data cleared');

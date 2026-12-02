@@ -31,8 +31,10 @@ import { findLiteratureLabel } from './literature/labels';
 import type { LiteratureGraphContext } from './literature/types';
 import { isPdfFile, PdfArticleConverter } from './pdf/converter';
 import { undoMerge } from './ui/entity-merge-modal';
+import { GraphChanges, GraphChange } from './graph/changes';
 
 export default class SimpleGraphBuilderPlugin extends Plugin {
+	readonly graphChanges = new GraphChanges();
 	settings: Settings;
 	graphCache: GraphCache;
 	/** Search and lookup over graph + vault, shared by the search modal and MCP. */
@@ -70,7 +72,7 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 	private debouncedNoteLayerRebuild = debounce(
 		() => {
 			rebuildNoteLayer(this.graphCache, this.app);
-			this.updateStatusBar();
+			this.graphChanged();
 			void this.graphCache.flush();
 		},
 		1000,
@@ -273,6 +275,8 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 		// at plugin load. Only runs when there is something to do.
 		this.app.workspace.onLayoutReady(() => {
 			this.repairNoteLayer(false);
+			// Restored graph leaves wait here before their first canvas render.
+			this.graphChanges.completeStartup();
 			// Store hash records written under NFD paths, or in both forms, by
 			// another device or version once, in NFC. Lookups already compare in
 			// NFC, so nothing waits on this; it keeps startup to one read less.
@@ -375,9 +379,15 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 		}
 
 		if (noteNodesAdded || edgesAdded || pruned || merged) {
-			this.updateStatusBar();
 			void this.graphCache.flush();
 		}
+		this.graphChanged();
+	}
+
+	/** Every graph mutation publishes here, independently of whether a view is open. */
+	graphChanged(change: GraphChange = {}): void {
+		this.updateStatusBar();
+		this.graphChanges.emit(change);
 	}
 
 	/**
@@ -463,10 +473,7 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 	}
 
 	async refreshEntityViews(from: string, to: string): Promise<void> {
-		this.updateStatusBar();
-		for (const leaf of this.app.workspace.getLeavesOfType(GRAPH_VIEW_TYPE)) {
-			if (leaf.view instanceof GraphView) await leaf.view.refreshAfterMerge(from, to);
-		}
+		this.graphChanged({ merge: { from, to } });
 	}
 
 	async prepareEntityMerge(): Promise<void> {
@@ -478,10 +485,7 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 	}
 
 	refreshRelationshipViews(correction?: RelationshipCorrection): void {
-		this.updateStatusBar();
-		for (const leaf of this.app.workspace.getLeavesOfType(GRAPH_VIEW_TYPE)) {
-			if (leaf.view instanceof GraphView) void leaf.view.refreshRelationships(correction);
-		}
+		this.graphChanged({ correction });
 	}
 
 	onunload(): void {

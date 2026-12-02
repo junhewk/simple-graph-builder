@@ -4,12 +4,13 @@ import fcose from 'cytoscape-fcose';
 import SimpleGraphBuilderPlugin from '../main';
 import { describeWhy } from '../commands/search';
 import { getEntityTypeColor, normalizeKey, normalizeUnicode } from '../types';
-import type { RelationshipCorrection } from '../types';
 import { captureGraphContext, ExplorationTrail, relationshipEvidence } from '../literature/context';
 import { readVaultReferences } from '../literature/vault-index';
 import { refineLayout, spacingForNodeCount, LayoutNode, LayoutEdge } from '../graph/layout';
 import { LiveForces, LiveLayout } from '../graph/live-layout';
 import { Point, PositionStore, placeNewNodes } from '../graph/positions';
+import { GraphChange, GraphRefreshQueue } from '../graph/changes';
+import { Area, narrowInspectorCap, panIntoOpenArea } from './graph-framing';
 import { computeGraphVisualMetrics, countVisibleDegrees } from '../graph/visual-metrics';
 import {
 	DEFAULT_GRAPH_DISPLAY,
@@ -440,6 +441,18 @@ export class GraphView extends ItemView {
 	private explorationQuery = '';
 	private lastTypedQuery = '';
 	private viewWasTruncated = false;
+	private opening = true;
+	private waitingForStartup = true;
+	private closed = false;
+	private reloadPositions = false;
+	private framingFrame: number | null = null;
+	private resizeObserver?: ResizeObserver;
+	private overlaySize = '';
+	private readonly refreshQueue = new GraphRefreshQueue(
+		() => this.renderGraph(),
+		() => this.opening || this.pickingMerge || this.pickingPath || this.plugin.graphChanges.blocked,
+		error => console.error('[simple-graph-builder] could not refresh graph', error),
+	);
 
 	private styleFrame: number | null = null;
 	private readonly saveDisplay = debounce(() => {
@@ -572,26 +585,73 @@ export class GraphView extends ItemView {
 			if (query) this.search(query);
 		});
 
+		this.register(this.plugin.graphChanges.onChange(change => this.onGraphChanged(change)));
+		this.register(this.plugin.graphChanges.onIdle(() => this.refreshQueue.resume()));
+		// Do not hold up workspace restoration: layout-ready itself repairs NOTE
+		// nodes. Until then the canvas is blank rather than entity-only.
+		const firstRender = this.renderWhenReady();
+		void firstRender.catch(error => console.error('[simple-graph-builder] could not open graph', error));
+		this.resizeObserver = new ResizeObserver(() => {
+			const size = this.measureOverlays();
+			if (size === this.overlaySize) return;
+			this.overlaySize = size;
+			this.scheduleNarrowFraming();
+		});
+		for (const el of [this.graphContainer, this.searchBar.el, this.inspector.el]) this.resizeObserver.observe(el);
+		// User-opened tabs keep setViewState's usual ready-to-use contract.
+		if (this.plugin.graphChanges.isReady) await firstRender;
+	}
+
+	private async renderWhenReady(): Promise<void> {
+		await this.plugin.graphChanges.ready;
+		if (this.closed) return;
+		this.waitingForStartup = false;
 		await this.renderGraph();
+		this.opening = false;
+		this.refreshQueue.resume();
+	}
+
+	private onGraphChanged(change: GraphChange): void {
+		// Startup's repair is already included in the first render below.
+		if (this.waitingForStartup) return;
+		if (change.correction && this.selectedEdgeId === relationshipId(change.correction.original)) {
+			this.selectedEdgeId = change.correction.replacement ? relationshipId(change.correction.replacement) : null;
+		}
+		if (change.merge) {
+			this.freezeMergeLayout();
+			this.pickingMerge = false;
+			const { from, to } = change.merge;
+			if (this.selectedNodeId === from) this.selectedNodeId = to;
+			this.trail = this.trail.map(id => id === from ? to : id);
+			this.selectedEdgeId = null;
+			this.reloadPositions = true;
+		}
+		this.refreshQueue.request();
 	}
 
 	/**
 	 * Refresh the graph view with latest data.
 	 */
 	async refresh(): Promise<void> {
-		if (this.graphContainer) {
-			await this.renderGraph();
-		}
+		// The command remains a manual refresh, with the same interaction barrier.
+		if (this.opening || this.pickingMerge || this.pickingPath || this.plugin.graphChanges.blocked) this.refreshQueue.request(0);
+		else if (this.graphContainer) await this.renderGraph();
 	}
 
 	async renderGraph(): Promise<void> {
-		if (!this.graphContainer) return;
+		if (!this.graphContainer || this.closed) return;
 
 		const token = ++this.renderToken;
 		++this.layoutToken;
+		const viewport = this.cy ? { zoom: this.cy.zoom(), pan: { ...this.cy.pan() } } : undefined;
+		const inspectorScroll = this.inspector?.el.querySelector('.sgb-graph-panel-body')?.scrollTop ?? 0;
 		if (this.cy) this.positionStore.update(this.cy.nodes().map(node => [node.id(), node.position()] as [string, Point]));
 		this.stopLive();
-		this.autoFit = true;
+		if (this.reloadPositions) {
+			this.reloadPositions = false;
+			await this.positionStore.reload();
+			if (token !== this.renderToken) return;
+		}
 
 		// Destroy existing graph if any
 		if (this.cy) {
@@ -783,13 +843,13 @@ export class GraphView extends ItemView {
 			...(isLargeGraph ? { pixelRatio: 1 } : {}),
 		} as Partial<cytoscape.CytoscapeOptions>;
 
-		this.cy = cytoscape({
+		this.cy = this.createGraph({
 			container: this.graphContainer,
 			elements: elements,
 			style: buildGraphStyles(isLargeGraph, this.display),
 			// Lay out explicitly after construction so the loading indicator can
 			// stay up until the graph is actually positioned
-			layout: { name: 'preset' },
+			layout: { name: 'preset', fit: false },
 			// A spread-out graph can need to zoom well past 0.1 to fit, especially
 			// in the right sidebar, which is only a few hundred pixels wide.
 			// Clamping there is what leaves the user staring at one corner of the
@@ -798,6 +858,7 @@ export class GraphView extends ItemView {
 			// graph comes out ~6000px tall, which needs zoom ~0.07 in a sidebar.
 			minZoom: 0.01,
 			maxZoom: 3,
+			...viewport,
 			// Performance optimizations
 			...rendererOptions,
 			textureOnViewport: isLargeGraph,
@@ -811,7 +872,7 @@ export class GraphView extends ItemView {
 
 		if (reuse) {
 			// Nothing to wait for: the graph is where the user left it
-			this.cy.fit(this.cy.elements(':visible'), 30);
+			if (this.autoFit) this.cy.fit(this.cy.elements(':visible'), 30);
 			loadingEl?.remove();
 		} else {
 			try {
@@ -821,7 +882,7 @@ export class GraphView extends ItemView {
 				// stuck showing "Loading graph..." forever
 				loadingEl?.remove();
 			}
-			if (token === this.renderToken) this.cy?.fit(this.cy.elements(':visible'), 30);
+			if (token === this.renderToken && this.autoFit) this.cy?.fit(this.cy.elements(':visible'), 30);
 		}
 
 		// A second render may have started and destroyed this instance while the
@@ -837,12 +898,19 @@ export class GraphView extends ItemView {
 
 		this.updateLegend();
 		this.restoreExploration();
+		const body = this.inspector?.el.querySelector('.sgb-graph-panel-body');
+		if (body) body.scrollTop = inspectorScroll;
+		// A data refresh retains the user's camera even if its rebuilt inspector
+		// changes height. Subsequent user panel changes still get one recheck.
+		this.overlaySize = this.measureOverlays();
 
 		// Settle in a worker while the user already has the graph: all of it
 		// from the seed, or just the newcomers around the remembered frame
 		if (!reuse) this.startLive(FULL_LAYOUT_ITERATIONS);
 		else if (placed.size > 0) this.startLive(NEWCOMER_ITERATIONS, new Set(remembered.keys()));
 	}
+
+	private createGraph(options: cytoscape.CytoscapeOptions): cytoscape.Core { return cytoscape(options); }
 
 	private bindEvents(cy: cytoscape.Core): void {
 		// Click a node to select it, or to release it if it already holds the
@@ -1461,7 +1529,9 @@ export class GraphView extends ItemView {
 		this.applyEmphasis();
 		this.renderInspector();
 
-		if (this.focusHops > 0) {
+		if (this.isNarrowPane()) {
+			this.scheduleNarrowFraming();
+		} else if (this.focusHops > 0) {
 			this.frame(cy.elements(':visible'), 40);
 		} else if (center) {
 			this.centerOn(node);
@@ -1512,7 +1582,8 @@ export class GraphView extends ItemView {
 		this.focusHops = hops;
 		this.applyEmphasis();
 		this.renderInspector();
-		this.fitToFocus();
+		if (this.isNarrowPane()) this.scheduleNarrowFraming();
+		else this.fitToFocus();
 	}
 
 	/** Fit whatever the user is looking at: a path, a selection, search hits, or everything. */
@@ -1526,8 +1597,7 @@ export class GraphView extends ItemView {
 
 	/**
 	 * The part of the pane the overlay panels leave uncovered, in rendered
-	 * pixels. In a pane too narrow to spare the room, the whole pane: the
-	 * panels cover the graph there whatever the framing.
+	 * pixels. Narrow panes use the strip between search and inspector.
 	 */
 	private openArea(): { left: number; right: number; top: number; bottom: number } {
 		const container = this.graphContainer;
@@ -1553,6 +1623,47 @@ export class GraphView extends ItemView {
 		if (this.inspector?.el.isShown()) between.bottom = this.inspector.el.getBoundingClientRect().top - origin.top;
 		if (between.bottom - between.top < 120) return { left: 0, right: width, top: 0, bottom: height };
 		return between;
+	}
+
+	private isNarrowPane(): boolean { return (this.graphContainer?.clientWidth ?? Infinity) <= 520; }
+
+	private measureOverlays(): string {
+		return [this.graphContainer, this.searchBar?.el, this.inspector?.el]
+			.map(el => el ? `${el.clientWidth},${el.clientHeight}` : '').join(';');
+	}
+
+	/** Coalesce panel open/close/resize into one layout measurement and one pan. */
+	private scheduleNarrowFraming(): void {
+		this.refreshQueue.resume();
+		if (this.closed || this.framingFrame !== null) return;
+		this.framingFrame = window.requestAnimationFrame(() => {
+			this.framingFrame = null;
+			this.keepSelectionVisible();
+		});
+	}
+
+	private keepSelectionVisible(): void {
+		const container = this.graphContainer;
+		if (!container || !this.isNarrowPane()) return;
+		const origin = container.getBoundingClientRect();
+		const searchBottom = (this.searchBar?.el.getBoundingClientRect().bottom ?? origin.top) - origin.top;
+		container.parentElement?.style.setProperty('--sgb-inspector-max-height', `${narrowInspectorCap(container.clientHeight, searchBottom)}px`);
+		const cy = this.cy;
+		if (!cy || !this.selectedNodeId || this.pickingMerge || this.pickingPath || this.plugin.graphChanges.blocked) return;
+		const node = cy.getElementById(this.selectedNodeId);
+		if (node.empty() || !node.visible()) return;
+		const target = this.focusHops > 0 ? node.closedNeighborhood().nodes(':visible') : node;
+		const bounds = (eles: Pick<cytoscape.CollectionReturnValue, 'renderedBoundingBox'>): Area => {
+			const bb = eles.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
+			return { left: bb.x1, right: bb.x2, top: bb.y1, bottom: bb.y2 };
+		};
+		const delta = panIntoOpenArea(this.openArea(), bounds(target), bounds(node));
+		if (!delta) return;
+		this.autoFit = false;
+		const pan = { x: cy.pan().x + delta.x, y: cy.pan().y + delta.y };
+		cy.stop();
+		if (container.win.matchMedia('(prefers-reduced-motion: reduce)').matches) cy.pan(pan);
+		else cy.animate({ pan }, { duration: 250 });
 	}
 
 	/** Fit `eles` into the uncovered part of the pane. */
@@ -1638,7 +1749,8 @@ export class GraphView extends ItemView {
 		});
 	}
 
-	private renderInspector(): void {
+	private renderInspector(reframe = true): void {
+		if (reframe) this.scheduleNarrowFraming();
 		const cy = this.cy;
 		if (!this.inspector) return;
 		const node = cy && this.selectedNodeId ? cy.getElementById(this.selectedNodeId) : null;
@@ -1967,9 +2079,8 @@ export class GraphView extends ItemView {
 
 	/**
 	 * After a re-render, keep what the user was exploring where the new graph
-	 * still has it: the selection and trail by id, a typed query by running
-	 * it again. A cluster or "around" list is dropped, since the clusters and
-	 * ranks it came from were computed on the old graph.
+	 * still has it. Search lists and the inspector keep their place; a refresh
+	 * is not another navigation action.
 	 */
 	private restoreExploration(): void {
 		const cy = this.cy;
@@ -1982,17 +2093,11 @@ export class GraphView extends ItemView {
 		}
 		if (this.selectedEdgeId && !exists(this.selectedEdgeId)) this.selectedEdgeId = null;
 		this.trail = this.selectedNodeId ? this.trail.filter(exists) : [];
-		this.pickingPath = false;
-		this.path = null;
-
-		const query = this.searchBar?.query.trim() ?? '';
-		if (query) {
-			this.search(query);
-		} else {
-			this.clearSearch();
-		}
+		if (this.path && (!this.path.nodes.every(exists) || !this.path.edges.every(exists))) this.path = null;
+		this.searchMatches = new Set([...this.searchMatches].filter(exists));
+		this.searchRelated = new Set([...this.searchRelated].filter(exists));
 		this.applyEmphasis();
-		this.renderInspector();
+		this.renderInspector(false);
 	}
 
 	private async openNote(path: string): Promise<void> {
@@ -2090,21 +2195,6 @@ export class GraphView extends ItemView {
 		new EntityRelationshipPicker(this.plugin, this.selectedNodeId).open();
 	}
 
-	async refreshRelationships(correction?: RelationshipCorrection): Promise<void> {
-		const viewport = this.cy ? { zoom: this.cy.zoom(), pan: this.cy.pan() } : undefined;
-		if (correction && this.selectedEdgeId === relationshipId(correction.original)) this.selectedEdgeId = correction.replacement ? relationshipId(correction.replacement) : null;
-		await this.renderGraph();
-		if (viewport) this.cy?.viewport(viewport);
-	}
-
-	async refreshAfterMerge(from: string, to: string): Promise<void> {
-		this.stopLive(); this.scheduleSavePositions.cancel();
-		if (this.selectedNodeId === from) this.selectedNodeId = to;
-		this.selectedEdgeId = null; this.pickingMerge = false;
-		await this.positionStore.reload();
-		await this.renderGraph();
-	}
-
 	freezeMergeLayout(): void {
 		++this.layoutToken;
 		this.stopLive(); this.scheduleSavePositions.cancel();
@@ -2130,6 +2220,14 @@ export class GraphView extends ItemView {
 	}
 
 	onClose(): Promise<void> {
+		this.closed = true;
+		this.refreshQueue.dispose();
+		this.resizeObserver?.disconnect();
+		if (this.framingFrame !== null) window.cancelAnimationFrame(this.framingFrame);
+		this.scheduleRender.cancel();
+		this.scheduleRelayout.cancel();
+		this.scheduleEngineSearch.cancel();
+		this.scheduleSavePositions.cancel();
 		this.stopLive();
 		++this.renderToken;
 		++this.layoutToken;

@@ -25,6 +25,7 @@ export async function undoMerge(plugin: SimpleGraphBuilderPlugin): Promise<void>
 /** Search/pick first, then explicit side-by-side comparison and confirmation. */
 export class EntityMergeModal extends Modal {
 	private busy = false;
+	private releaseRefresh?: () => void;
 	constructor(
 		private readonly plugin: SimpleGraphBuilderPlugin,
 		private source: OntologyNode,
@@ -32,8 +33,11 @@ export class EntityMergeModal extends Modal {
 		private readonly pickOnGraph?: () => void,
 	) { super(plugin.app); }
 
-	onOpen(): void { this.setTitle('Merge entity'); this.render(); }
-	onClose(): void { this.contentEl.empty(); }
+	onOpen(): void {
+		this.releaseRefresh = this.plugin.graphChanges.hold();
+		this.setTitle('Merge entity'); this.render();
+	}
+	onClose(): void { this.contentEl.empty(); this.releaseRefresh?.(); }
 
 	private render(): void {
 		const el = this.contentEl;

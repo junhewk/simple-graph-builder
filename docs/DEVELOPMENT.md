@@ -39,6 +39,13 @@ The graph view's own logic is tested where it can run under node:
 - `tests/layout-incremental.test.ts`: six-node and larger extraction batches keep
   remembered coordinates, bounded extent and newcomer clearance through spacing
   and the force fallback. Fixed coordinates retain their original precision.
+- `tests/graph-refresh.test.ts`: the plugin change signal, trailing debounce,
+  pick/modal barriers and handoffs, real mutation notifications, camera and
+  exploration preservation through a headless redraw, and startup note repair.
+- `tests/graph-framing.test.ts`: the sidebar inspector cap and minimum pan into
+  the uncovered strip, including a neighbourhood too large to fit without zoom.
+- `tests/graph-inspector.test.ts`: expanded descriptions, note mentions and
+  relationship sources survive row insertions and inspector collapse/expand.
 
 The live layout itself (`src/graph/live-layout.ts`) needs a browser `Worker`, so no suite runs it. Check it in Obsidian: open a large vault's graph with `graph-layout.json` deleted and watch it settle, then reopen it and confirm nothing moves.
 
@@ -65,6 +72,16 @@ MCP. Refresh the graph and compare existing coordinates before/after settling,
 merge, Undo and reload. Newcomer spacing must keep the remembered frame fixed;
 the global prescale/component-pack passes run only for a full layout. Changing
 force controls still intentionally rearranges the full graph.
+
+[The 0.12.4 acceptance report](TESTING-0.12.4.md) checks automatic refresh,
+startup NOTE nodes and pan-only sidebar framing. Leave the view open during the
+MCP additions: compare camera, selection and coordinates without running a
+command. Repeat with merge/path picking and review/merge dialogs active. Restart
+with the sidebar leaf restored and record its first render count, then test
+**Show notes** off. In a 300 px sidebar, select a Korean node with four or more
+relationships, measure the uncovered strip and last-row status-bar clearance,
+and repeat in a main tab. Recheck correction, merge, Undo and refusal after a
+later extraction. Use the production files that will be staged for release.
 
 `npm test -- pdf-layout` checks Markdown escaping, column order, running
 headers and footers, footnotes, and Korean line reflow. For an Obsidian check,

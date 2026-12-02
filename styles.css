@@ -996,8 +996,10 @@
 
 	.sgb-graph-inspector {
 		margin-top: auto;
-		max-height: 45%;
+		max-height: var(--sgb-inspector-max-height, 50%);
 	}
+	.sgb-graph-node-row-line { flex-wrap: wrap; }
+	.sgb-graph-inspector-actions { gap: 5px; }
 }
 /* Read-only literature search pane. No provider HTML is embedded here. */
 .sgb-literature {
@@ -1114,9 +1116,4 @@
 .sgb-relationship-review { overflow-wrap: anywhere; }
 .sgb-relationship-review .setting-item-control { flex-wrap: wrap; gap: 6px; }
 @media (max-width: 600px) { .entity-merge-compare { grid-template-columns: minmax(0, 1fr); } }
-@container sgb-graph (max-width: 520px) {
-	.sgb-graph-inspector { max-height: 65%; }
-	.sgb-graph-node-row-line { flex-wrap: wrap; }
-	.sgb-graph-inspector-actions { gap: 5px; }
-}
 .sgb-relationship-review mark { background-color: rgba(251, 191, 36, 0.3); color: var(--text-normal); border-radius: 2px; }

@@ -44,9 +44,10 @@ Manual review requires no API key or provider, including graphs built through
    **Open note at passage** opens the original note in the editor, selects the
    text and scrolls to it, reusing an existing tab for that note. If nothing
    matches, the modal says so and offers the note.
-4. Edit the verb, reverse direction, or choose **Retract this source**. The graph
-   inspector refreshes in place with the corrected relationship and **Undo correction**.
-   Continue to the next source or choose **Done**.
+4. Edit the verb, reverse direction, or choose **Retract this source**.
+   Continue to the next source or choose **Done**. When the review closes, the
+   graph inspector refreshes in place with the corrected relationship and
+   **Undo correction**. Agent changes wait for the dialog to close too.
 
 **Check excerpt with model** and **Flag for next review** appear only with a
 configured extraction model; a one-line explanation replaces them otherwise.
