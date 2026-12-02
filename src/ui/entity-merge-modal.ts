@@ -5,13 +5,21 @@ import { mergeEntity, possibleDuplicates, previewEntityMerge, undoEntityMerge } 
 import { getAnalysisEligibility } from '../analysis/exclusions';
 import type SimpleGraphBuilderPlugin from '../main';
 
+const undoing = new WeakSet<SimpleGraphBuilderPlugin>();
+
 export async function undoMerge(plugin: SimpleGraphBuilderPlugin): Promise<void> {
+	if (undoing.has(plugin)) return;
+	undoing.add(plugin);
 	try {
 		const undo = await undoEntityMerge(plugin);
 		if (!undo) { new Notice('There is no entity merge to undo.'); return; }
 		await plugin.refreshEntityViews(undo.targetId, undo.sourceId);
 		new Notice(`Restored “${undo.sourceName}” and “${undo.targetName}”.`);
-	} catch (error) { new Notice(error instanceof Error ? error.message : String(error)); }
+	} catch (error) {
+		const undo = plugin.graphCache.getEntityMergeUndo();
+		if (undo?.unavailableReason) await plugin.refreshEntityViews(undo.targetId, undo.targetId);
+		new Notice(error instanceof Error ? error.message : String(error));
+	} finally { undoing.delete(plugin); }
 }
 
 /** Search/pick first, then explicit side-by-side comparison and confirmation. */

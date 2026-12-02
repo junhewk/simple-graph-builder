@@ -2,8 +2,9 @@
 import { request } from 'node:http';
 import { homedir } from 'node:os';
 import { realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-const vault = realpathSync(process.argv[2] ?? '/tmp/sgb-0.12.2-acceptance');
+import { basename, join } from 'node:path';
+const vault = realpathSync(process.argv[2] ?? '/tmp/sgb-0.12.3-acceptance');
+const decimals = process.argv.includes('--decimals');
 // Same cyrb53 vault identity as src/graph/hashes.ts and local-socket.ts.
 function hash(content) {
 	let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -27,8 +28,26 @@ async function call(name, args) {
 	return response.result.structuredContent;
 }
 await call('notes_to_analyze', {});
-for (const note of ['Sources/워크숍 연구.md', 'Sources/Second study.md']) {
+for (const note of decimals ? ['Sources/소수점 연구.md', 'Sources/Decimals.md'] : ['Sources/워크숍 연구.md', 'Sources/Second study.md']) {
 	const task = await call('get_extraction_task', { note });
+	if (decimals) {
+		const korean = note.includes('소수점');
+		const names = korean ? ['치아우식증', '공복혈당장애'] : ['Smoking', 'Dental caries', 'suspected diabetes', 'Dental decay'];
+		const rows = korean ? [
+			['치아우식증', '공복혈당장애', 'associated with', '공복혈당장애 군의 치아우식증 비율은 18.6%로 정상 군의 16.3%보다 높았다.'],
+		] : [
+			['Smoking', 'Dental caries', 'associated with', 'Smoking was associated with dental caries (OR 1.32, 95% CI 1.10-1.58).'],
+			['Dental caries', 'suspected diabetes', 'more common with', 'Dental caries was more common with suspected diabetes (21.3% vs 16.3%).'],
+			['suspected diabetes', 'Dental caries', 'associated with', 'In 2023, 21.3% of adults with suspected diabetes had dental caries.'],
+			['Smoking', 'Dental caries', 'increases', 'Smoking (e.g. daily use) increases dental caries.'],
+			['Dental decay', 'Dental caries', 'also called', 'Dental decay is another name for dental caries.'],
+		];
+		await call('submit_extraction', { note, hash: task.hash,
+			entities: names.map(name => ({ name, entity_type: 'CONCEPT', description: `Synthetic workshop entity: ${name}` })),
+			relationships: rows.map(([source, target, relationship, description]) => ({ source, target, relationship, description })),
+		});
+		continue;
+	}
 	const first = note.includes('워크숍');
 	const entities = (first ? [
 		['Type 2 diabetes', 'CONCEPT', 'The condition also abbreviated T2DM.'],
@@ -49,5 +68,6 @@ for (const note of ['Sources/워크숍 연구.md', 'Sources/Second study.md']) {
 	];
 	await call('submit_extraction', { note, hash: task.hash, entities, relationships });
 }
-writeFileSync('/tmp/sgb-0.12.2-mcp-trace.json', JSON.stringify(trace, null, 2));
-console.log(`Built graph through ${trace.length} MCP calls; trace: /tmp/sgb-0.12.2-mcp-trace.json`);
+const tracePath = join('/tmp', `${basename(vault)}${decimals ? '-decimals' : ''}-mcp-trace.json`);
+writeFileSync(tracePath, JSON.stringify(trace, null, 2));
+console.log(`Built graph through ${trace.length} MCP calls; trace: ${tracePath}`);

@@ -3,8 +3,9 @@
  *
  * The changelog is bundled into main.js at build time, so the notes are the
  * changelog itself and nothing is fetched. Only feature releases (a new minor
- * or major version) are announced. 0.12.2 also announces the workshop's new
- * graph correction and merge workflows; other fix releases stay silent.
+ * or major version) are announced. 0.12.2 announces the workshop's new graph
+ * correction/merge workflows and 0.12.3 their passage/layout fixes; other fix
+ * releases stay silent.
  */
 
 export interface ReleaseSection {
@@ -19,7 +20,7 @@ export const CHANGELOG_URL = `${REPO_FILES}CHANGELOG.md`;
 
 /** At most this many releases at once, for someone who skipped several. */
 const MAX_SECTIONS = 3;
-const ANNOUNCED_FIX_RELEASES = new Set(['0.12.2']);
+const ANNOUNCED_FIX_RELEASES = new Set(['0.12.2', '0.12.3']);
 
 /** Released sections, newest first as written. "Unreleased" is skipped. */
 export function parseChangelog(text: string): ReleaseSection[] {

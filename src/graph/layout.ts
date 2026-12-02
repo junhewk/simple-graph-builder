@@ -63,6 +63,8 @@ export interface RefineOptions {
 	schedule?: (cb: () => void) => void;
 	/** Checked between slices; return true to abandon the refinement. */
 	shouldStop?: () => boolean;
+	/** Remembered nodes stay put through force, overlap and component-spacing passes. */
+	fixed?: ReadonlySet<string>;
 }
 
 const DEFAULTS = {
@@ -157,10 +159,16 @@ export function findComponents(nodes: LayoutNode[], edges: LayoutEdge[]): number
  * small golden-angle spiral -- deterministic, and small enough not to disturb
  * the seed's global shape.
  */
-export function separateCoincident(positions: Array<{ x: number; y: number }>): void {
+export function separateCoincident(positions: Array<{ x: number; y: number; fixed?: boolean }>): void {
 	const seen = new Map<string, number>();
 	const GOLDEN_ANGLE = 2.399963229728653;
+	// Reserve fixed positions first, even when a newcomer precedes its anchor.
+	for (const p of positions) if (p.fixed) {
+		const key = `${p.x},${p.y}`;
+		seen.set(key, (seen.get(key) ?? 0) + 1);
+	}
 	for (const p of positions) {
+		if (p.fixed) continue;
 		const key = `${p.x},${p.y}`;
 		const stackIndex = seen.get(key) || 0;
 		seen.set(key, stackIndex + 1);
@@ -176,6 +184,7 @@ interface PackNode {
 	y: number;
 	radius: number;
 	component: number;
+	fixed: boolean;
 }
 
 /**
@@ -283,27 +292,19 @@ function resolveOverlaps(nodes: PackNode[], maxSweeps: number): number {
 					for (const j of bucket) {
 						if (j <= i) continue;
 						const b = nodes[j];
+						if (a.fixed && b.fixed) continue;
 						const need = a.radius + b.radius + slack;
 						const ddx = b.x - a.x;
 						const ddy = b.y - a.y;
 						const dist = Math.hypot(ddx, ddy);
 						if (dist >= need) continue;
 						moved = true;
-						if (dist > 0) {
-							const push = (need - dist) / 2 / dist;
-							a.x -= ddx * push;
-							a.y -= ddy * push;
-							b.x += ddx * push;
-							b.y += ddy * push;
-						} else {
-							// Coincident pair: split along a direction derived from
-							// the indices so the result stays deterministic
-							const theta = (i * 31 + j) * 2.399963229728653;
-							a.x -= (need / 2) * Math.cos(theta);
-							a.y -= (need / 2) * Math.sin(theta);
-							b.x += (need / 2) * Math.cos(theta);
-							b.y += (need / 2) * Math.sin(theta);
-						}
+						const theta = (i * 31 + j) * 2.399963229728653;
+						const ux = dist > 0 ? ddx / dist : Math.cos(theta);
+						const uy = dist > 0 ? ddy / dist : Math.sin(theta);
+						const push = (need - dist) / (a.fixed || b.fixed ? 1 : 2);
+						if (!a.fixed) { a.x -= ux * push; a.y -= uy * push; }
+						if (!b.fixed) { b.x += ux * push; b.y += uy * push; }
 					}
 				}
 			}
@@ -411,7 +412,8 @@ export async function refineLayout(
 	const schedule = opts.schedule ?? defaultSchedule;
 	const shouldStop = opts.shouldStop ?? (() => false);
 
-	const positions = nodes.map(n => ({ x: n.x, y: n.y }));
+	const positions = nodes.map(n => ({ x: n.x, y: n.y, fixed: opts.fixed?.has(n.id) ?? false }));
+	const hasFixed = positions.some(p => p.fixed);
 	separateCoincident(positions);
 
 	if (o.structureTicks > 0) {
@@ -419,7 +421,7 @@ export async function refineLayout(
 		// them rather than throwing, and FA2 simply skips zero-distance forces.
 		const graph = new Graph({ multi: true, type: 'undirected' });
 		nodes.forEach((n, i) => {
-			graph.addNode(n.id, { x: positions[i].x, y: positions[i].y, size: n.radius });
+			graph.addNode(n.id, { ...positions[i], size: n.radius });
 		});
 		for (const e of edges) {
 			if (graph.hasNode(e.source) && graph.hasNode(e.target)) {
@@ -450,6 +452,9 @@ export async function refineLayout(
 		}
 
 		nodes.forEach((n, i) => {
+			// FA2's Float32 matrix rounds even fixed coordinates. Keep the
+			// original doubles so adding nodes cannot drift the remembered map.
+			if (positions[i].fixed) return;
 			const attrs = graph.getNodeAttributes(n.id) as { x: number; y: number };
 			positions[i].x = attrs.x;
 			positions[i].y = attrs.y;
@@ -462,6 +467,7 @@ export async function refineLayout(
 		y: positions[i].y,
 		radius: n.radius,
 		component: components[i],
+		fixed: positions[i].fixed,
 	}));
 
 	// Spacing runs off the force result; a yield first keeps the last slice
@@ -469,10 +475,11 @@ export async function refineLayout(
 	if (shouldStop()) return false;
 	await new Promise<void>(resolve => schedule(resolve));
 	if (shouldStop()) return false;
-	prescale(packNodes);
+	// A dense group of newcomers must not inflate or repack the remembered map.
+	if (!hasFixed) prescale(packNodes);
 	resolveOverlaps(packNodes, o.noverlapSweeps);
 
-	packOverlappingComponents(packNodes, COMPONENT_PAD);
+	if (!hasFixed) packOverlappingComponents(packNodes, COMPONENT_PAD);
 
 	for (let i = 0; i < nodes.length; i++) {
 		nodes[i].x = packNodes[i].x;

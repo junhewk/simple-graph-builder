@@ -146,7 +146,7 @@ export class LiveLayout {
 	constructor(nodes: readonly LayoutNode[], edges: readonly LayoutEdge[], opts: LiveLayoutOptions) {
 		// FA2 skips every force between nodes at exactly the same point, so a
 		// spectral seed's stacks would never come apart
-		const positions = nodes.map(n => ({ x: n.x, y: n.y }));
+		const positions = nodes.map(n => ({ x: n.x, y: n.y, fixed: opts.fixed?.has(n.id) ?? false }));
 		separateCoincident(positions);
 
 		const graph = new Graph({ multi: true, type: 'undirected' });

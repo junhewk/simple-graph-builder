@@ -36,6 +36,9 @@ The graph view's own logic is tested where it can run under node:
 
 - `tests/graph-display.test.ts`: display settings (defaults, clamping, malformed values), color conversion, cluster detection, and that the edge weights behind **Link length** and **Cluster pull** really change how long ForceAtlas2 settles an edge.
 - `tests/positions.test.ts`: the remembered-positions file, and where new nodes are placed around a remembered layout.
+- `tests/layout-incremental.test.ts`: six-node and larger extraction batches keep
+  remembered coordinates, bounded extent and newcomer clearance through spacing
+  and the force fallback. Fixed coordinates retain their original precision.
 
 The live layout itself (`src/graph/live-layout.ts`) needs a browser `Worker`, so no suite runs it. Check it in Obsidian: open a large vault's graph with `graph-layout.json` deleted and watch it settle, then reopen it and confirm nothing moves.
 
@@ -53,6 +56,15 @@ records the provider-free sidebar/main-tab checks and screenshots. Use
 in Obsidian, then run `scripts/seed-graph-review-via-mcp.mjs` against it to build
 the fixture through the real local MCP endpoint. Check correction, retraction,
 merge comparison and Undo, including after reload with entity-note write-back on.
+
+[The 0.12.3 acceptance report](TESTING-0.12.3.md) adds Korean/English decimal
+passages, reused source tabs, completion wording, refused Undo and status-bar
+clearance. After seeding the base fixture and letting its layout settle, run the
+seed script again with `--decimals` to add six entities and two notes through
+MCP. Refresh the graph and compare existing coordinates before/after settling,
+merge, Undo and reload. Newcomer spacing must keep the remembered frame fixed;
+the global prescale/component-pack passes run only for a full layout. Changing
+force controls still intentionally rearranges the full graph.
 
 `npm test -- pdf-layout` checks Markdown escaping, column order, running
 headers and footers, footnotes, and Korean line reflow. For an Obsidian check,

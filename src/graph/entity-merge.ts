@@ -17,6 +17,8 @@ export interface EntityMergeUndo {
 	targetId: string;
 	sourceName: string;
 	targetName: string;
+	/** A refused Undo stays unavailable, including after restart. A new merge replaces it. */
+	unavailableReason?: string;
 	nodes: Change<OntologyNode>[];
 	edges: Change<OntologyEdge>[];
 	corrections: Change<RelationshipCorrection[]>[];
@@ -167,12 +169,18 @@ export async function undoEntityMerge(plugin: SimpleGraphBuilderPlugin): Promise
 async function performUndo(plugin: SimpleGraphBuilderPlugin): Promise<EntityMergeUndo | undefined> {
 	const cache = plugin.graphCache, undo = cache.getEntityMergeUndo();
 	if (!undo) return;
+	if (undo.unavailableReason) throw new Error(undo.unavailableReason);
+	const refuse = async (reason: string): Promise<never> => {
+		cache.setEntityMergeUndo({ ...undo, unavailableReason: reason });
+		await cache.flush();
+		throw new Error(reason);
+	};
 	await plugin.prepareEntityMerge?.();
 	await cache.ensureEmbeddingsLoaded();
 	const current = snapshot(cache);
 	for (const key of ['nodes', 'edges', 'corrections', 'resolutions', 'embeddings'] as const) {
 		for (const change of undo[key]) {
-			if (!same(current[key].get(change.key), change.after)) throw new Error('The merged entities changed after this merge. Undo would overwrite later work.');
+			if (!same(current[key].get(change.key), change.after)) return refuse('The merged entities changed after this merge. Undo would overwrite later work.');
 		}
 	}
 	// Reject new relationships too, rather than leaving a dangling endpoint.
@@ -180,11 +188,11 @@ async function performUndo(plugin: SimpleGraphBuilderPlugin): Promise<EntityMerg
 	const beforeEdges = new Set(undo.edges.flatMap(change => change.before ? [change.key] : []));
 	for (const edge of current.edges.values()) {
 		if ((edge.source === undo.sourceId || edge.target === undo.sourceId) && !known.has(edge.id) && !beforeEdges.has(edge.id)) {
-			throw new Error('New relationships use the merged entity. Undo would overwrite later work.');
+			return refuse('New relationships use the merged entity. Undo would overwrite later work.');
 		}
 	}
 	for (const note of undo.notes) {
-		if (await noteText(plugin, note.path) !== note.after) throw new Error(`“${note.path}” changed after the merge. Undo would overwrite that edit.`);
+		if (await noteText(plugin, note.path) !== note.after) return refuse(`“${note.path}” changed after the merge. Undo would overwrite that edit.`);
 	}
 	// Validate all notes before touching any, then restore the exact original bytes.
 	for (const note of undo.notes) {

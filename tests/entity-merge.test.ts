@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import './graph-harness';
 import { fakeSyncPlugin } from './vault-stub';
-import { allBodies, resetBodies } from './obsidian-stub';
+import { allBodies, notices, resetBodies } from './obsidian-stub';
 import { mergeEntity, possibleDuplicates, previewEntityMerge, undoEntityMerge } from '../src/graph/entity-merge';
 import { generateEdgeId, rebuildNoteLayer } from '../src/graph/merge';
 import { isNoteLayerEdge, isNoteNode } from '../src/types';
@@ -10,6 +10,7 @@ import { QueryEngine } from '../src/query/engine';
 import { GraphWriter } from '../src/mcp/graph-writer';
 import { createToolRegistry } from '../src/mcp/tools';
 import { upsertEntityNotes } from '../src/sync';
+import { undoMerge } from '../src/ui/entity-merge-modal';
 
 async function fixture(writeback = false, data?: Record<string, unknown>) {
 	const ctx = fakeSyncPlugin({ apiProvider: 'claude', apiKeys: {}, enableEmbeddings: false, enableEntityNotes: writeback, enableRelatedWriteback: false, mcpGraphWrites: true }, data);
@@ -109,6 +110,9 @@ async function main() {
 		ctx.graphCache.editNode(ctx.graphCache.getNodeById('b')!, node => { node.properties.description = 'Later user edit'; });
 		await assert.rejects(undoEntityMerge(ctx.plugin), /later work/);
 		assert.equal(ctx.graphCache.getNodeById('b')!.properties.description, 'Later user edit');
+		assert.match(ctx.graphCache.getEntityMergeUndo()?.unavailableReason ?? '', /later work/);
+		const reloaded = await fixture(false, ctx.latest());
+		assert.match(reloaded.graphCache.getEntityMergeUndo()?.unavailableReason ?? '', /later work/, 'refused Undo stays unavailable after reload');
 	}
 	{
 		const ctx = await fixture(true); await seed(ctx);
@@ -117,6 +121,19 @@ async function main() {
 		const path = ctx.graphCache.getNodeById('b')!.properties.entityNotePath as string;
 		ctx.vault.bodies.set(path, ctx.vault.bodies.get(path)! + '\nUser edit after merging');
 		await assert.rejects(undoEntityMerge(ctx.plugin), /overwrite that edit/);
+		assert.match(ctx.graphCache.getEntityMergeUndo()?.unavailableReason ?? '', /overwrite that edit/);
+	}
+	{
+		const ctx = await fixture(); await seed(ctx);
+		await mergeEntity(ctx.plugin, 'a', 'b');
+		ctx.graphCache.editNode(ctx.graphCache.getNodeById('b')!, node => { node.properties.description = 'Later edit'; });
+		let refreshes = 0;
+		ctx.plugin.refreshEntityViews = async () => { refreshes++; };
+		const start = notices.length;
+		await Promise.all([undoMerge(ctx.plugin), undoMerge(ctx.plugin)]);
+		assert.equal(refreshes, 1, 'refresh the inspector so refused Undo disappears');
+		assert.equal(notices.length - start, 1, 'repeated clicks report the refusal once');
+		assert.match(notices[start], /later work/);
 	}
 	{
 		const ctx = await fixture(); await seed(ctx);

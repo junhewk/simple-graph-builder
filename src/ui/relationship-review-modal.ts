@@ -137,7 +137,8 @@ class RelationshipReviewModal extends Modal {
 
 	private renderManual(edgeId: string, sources: string[]): void {
 		const remaining = sources.filter(note => !this.completed.has(note));
-		this.contentEl.createEl('p', { cls: 'sgb-review-progress', text: `Source ${sources.indexOf(this.selected) + 1} of ${sources.length}: ${this.selected} · ${remaining.length} remaining` });
+		const progress = remaining.length ? `Source ${sources.indexOf(this.selected) + 1} of ${sources.length}` : 'All sources reviewed';
+		this.contentEl.createEl('p', { cls: 'sgb-review-progress', text: `${progress}: ${this.selected}` });
 		if (this.saved) {
 			this.contentEl.createEl('p', { text: 'Relationship correction saved. The graph inspector has been updated.', attr: { role: 'status' } });
 			new Setting(this.contentEl)
@@ -221,8 +222,10 @@ class RelationshipReviewModal extends Modal {
 		const split = stripFrontmatter(content);
 		if (scroll && computeHash(split.body) !== candidate.bodyHash) { new Notice('The note changed. Open the review again to locate its passage.'); return; }
 		this.close();
-		const leaf = this.app.workspace.getLeaf('tab');
+		const leaf = this.app.workspace.getLeavesOfType('markdown').find(leaf =>
+			leaf.view instanceof MarkdownView && leaf.view.file?.path === candidate.file.path) ?? this.app.workspace.getLeaf('tab');
 		await leaf.openFile(candidate.file, { state: { mode: 'source' } });
+		await this.app.workspace.revealLeaf(leaf);
 		if (scroll && candidate.passage && leaf.view instanceof MarkdownView) {
 			const editor = leaf.view.editor;
 			const from = editor.offsetToPos(split.bodyStart + candidate.passage.span[0]);

@@ -9,7 +9,7 @@ import { captureGraphContext, ExplorationTrail, relationshipEvidence } from '../
 import { readVaultReferences } from '../literature/vault-index';
 import { refineLayout, spacingForNodeCount, LayoutNode, LayoutEdge } from '../graph/layout';
 import { LiveForces, LiveLayout } from '../graph/live-layout';
-import { Point, PositionStore, REUSE_KNOWN_FRACTION, placeNewNodes } from '../graph/positions';
+import { Point, PositionStore, placeNewNodes } from '../graph/positions';
 import { computeGraphVisualMetrics, countVisibleDegrees } from '../graph/visual-metrics';
 import {
 	DEFAULT_GRAPH_DISPLAY,
@@ -400,6 +400,7 @@ export class GraphView extends ItemView {
 	private readonly positionStore: PositionStore;
 	/** The force layout settling in a worker, if one is running. */
 	private live: LiveLayout | null = null;
+	private liveFixed?: ReadonlySet<string>;
 	private liveFrame: number | null = null;
 	/** The last live redraw, timed over the frames after it; see pumpLive. */
 	private drawTiming: { start: number; frames: number } | null = null;
@@ -587,6 +588,8 @@ export class GraphView extends ItemView {
 		if (!this.graphContainer) return;
 
 		const token = ++this.renderToken;
+		++this.layoutToken;
+		if (this.cy) this.positionStore.update(this.cy.nodes().map(node => [node.id(), node.position()] as [string, Point]));
 		this.stopLive();
 		this.autoFit = true;
 
@@ -697,8 +700,8 @@ export class GraphView extends ItemView {
 			this.display.clusterResolution
 		);
 
-		// Open on the remembered layout when most of the graph has one; place
-		// only what is new beside its neighbours
+		// Any remembered nodes anchor the map, even when a batch adds more nodes
+		// than were already visible. Only newcomers need placement.
 		await this.positionStore.load();
 		if (token !== this.renderToken) return;
 		const remembered = new Map<string, Point>();
@@ -706,7 +709,7 @@ export class GraphView extends ItemView {
 			const p = this.positionStore.get(node.id);
 			if (p) remembered.set(node.id, p);
 		}
-		const reuse = remembered.size > 0 && remembered.size >= REUSE_KNOWN_FRACTION * nodesToRender.length;
+		const reuse = remembered.size > 0;
 		const placed = reuse
 			? placeNewNodes(
 				nodesToRender.map(node => node.id),
@@ -1070,10 +1073,11 @@ export class GraphView extends ItemView {
 			// No worker (blocked, or out of resources): settle synchronously
 			// instead, the way every layout ran before
 			console.error('[simple-graph-builder] live layout unavailable', e);
-			void this.settleWithoutWorker(iterations);
+			void this.settleWithoutWorker(iterations, fixed);
 			return;
 		}
 		this.live = live;
+		this.liveFixed = fixed;
 		this.liveNodes = new Map(cy.nodes().map(node => [node.id(), node]));
 		this.drawTiming = null;
 		this.nextDrawAt = 0;
@@ -1114,7 +1118,7 @@ export class GraphView extends ItemView {
 						// A node the user is holding stays under the pointer.
 						// Never a non-finite position: one NaN in the layout
 						// input stalls the spacing pass's grid indefinitely.
-						if (node && !node.grabbed() && Number.isFinite(x) && Number.isFinite(y)) node.position({ x, y });
+						if (node && !this.liveFixed?.has(id) && !node.grabbed() && Number.isFinite(x) && Number.isFinite(y)) node.position({ x, y });
 					});
 				});
 				// The layout grows and shrinks as it settles; keep it in view
@@ -1136,26 +1140,28 @@ export class GraphView extends ItemView {
 		this.liveFrame = null;
 		this.live?.kill();
 		this.live = null;
+		this.liveFixed = undefined;
 		this.liveNodes = new Map();
 		this.statusEl?.hide();
 	}
 
 	/** Spacing pass on the settled positions, then fit and remember them. */
 	private async finishLive(workerFailed = false): Promise<void> {
+		const fixed = this.liveFixed;
 		this.stopLive();
 		if (workerFailed) {
-			await this.settleWithoutWorker(FULL_LAYOUT_ITERATIONS);
+			await this.settleWithoutWorker(FULL_LAYOUT_ITERATIONS, fixed);
 			return;
 		}
 		const token = ++this.layoutToken;
-		if (await this.applySpacing(token)) {
+		if (await this.applySpacing(token, fixed)) {
 			if (this.autoFit && this.cy) this.frame(this.cy.elements(':visible'), 30);
 			this.savePositions();
 		}
 	}
 
 	/** The pre-worker path: FA2 in slices on the main thread, then spacing. */
-	private async settleWithoutWorker(iterations: number): Promise<void> {
+	private async settleWithoutWorker(iterations: number, fixed?: ReadonlySet<string>): Promise<void> {
 		const cy = this.cy;
 		if (!cy) return;
 		const token = ++this.layoutToken;
@@ -1163,6 +1169,7 @@ export class GraphView extends ItemView {
 		const completed = await refineLayout(nodes, edges, {
 			...this.liveForces(),
 			structureTicks: iterations,
+			fixed,
 			shouldStop: () => token !== this.layoutToken || !this.cy,
 		});
 		if (!completed || token !== this.layoutToken || !this.cy) return;
@@ -1196,15 +1203,17 @@ export class GraphView extends ItemView {
 	 * the labels, then push apart whatever still overlaps, then pack
 	 * disconnected components (refineLayout with no force iterations). FA2
 	 * packs dense cores tighter than a label needs; this runs once the forces
-	 * have settled, so it never fights them.
+	 * have settled, so it never fights them. With remembered anchors, only
+	 * newcomer overlaps are resolved; scaling and component packing are skipped.
 	 *
 	 * @returns true when new positions were applied.
 	 */
-	private async applySpacing(token: number): Promise<boolean> {
+	private async applySpacing(token: number, fixed?: ReadonlySet<string>): Promise<boolean> {
 		if (!this.cy) return false;
 		const { nodes, edges } = this.layoutInput();
 		const completed = await refineLayout(nodes, edges, {
 			structureTicks: 0,
+			fixed,
 			shouldStop: () => token !== this.layoutToken || !this.cy,
 		});
 		if (!completed || token !== this.layoutToken || !this.cy) return false;
@@ -1680,7 +1689,7 @@ export class GraphView extends ItemView {
 		this.inspector.show({
 			mergeable: data.entityType !== 'NOTE',
 			pickingMerge: this.pickingMerge,
-			undoMerge: undo && undo.targetId === node.id() ? `Merged “${undo.sourceName}” into “${undo.targetName}”.` : undefined,
+			undoMerge: undo && !undo.unavailableReason && undo.targetId === node.id() ? `Merged “${undo.sourceName}” into “${undo.targetName}”.` : undefined,
 			undoCorrection: correctionHere ? correction.replacement ? `Corrected: ${this.plugin.graphCache.getNodeById(correction.replacement.source)?.properties.name ?? ''} → ${correction.replacement.relationship} → ${this.plugin.graphCache.getNodeById(correction.replacement.target)?.properties.name ?? ''}` : 'Retracted a relationship source.' : undefined,
 			relationship: edge?.nonempty() ? {
 				edgeId: edge.id(), subject: this.rowFor(edge.source()), object: this.rowFor(edge.target()),
@@ -2052,7 +2061,8 @@ export class GraphView extends ItemView {
 	}
 
 	get hasMergeUndoSelection(): boolean {
-		return this.hasEntitySelection && this.plugin.graphCache.getEntityMergeUndo()?.targetId === this.selectedNodeId;
+		const undo = this.plugin.graphCache.getEntityMergeUndo();
+		return this.hasEntitySelection && !!undo && !undo.unavailableReason && undo.targetId === this.selectedNodeId;
 	}
 
 	startEntityMerge(): void {

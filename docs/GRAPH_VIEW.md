@@ -71,6 +71,8 @@ The **trail** at the top records the route you took from node to node. Click a
 step to go back to it. In a narrow pane the inspector sits at the bottom and
 can use up to 65% of the pane and can be collapsed with its chevron. Long
 descriptions start collapsed so relationship actions stay close to the top.
+The sidebar inspector has bottom padding so its last row scrolls above the
+desktop status bar.
 
 
 ## Review and merge without a provider
@@ -83,8 +85,10 @@ that relationship, both endpoints and its supporting sources in the inspector.
 The review modal finds and highlights a likely supporting passage locally using
 names, aliases and the relationship detail. Converted PDF notes retain their
 **Page n** heading and **Open PDF page** link. **Open note at passage** selects
-and scrolls to the original text. A source selector and remaining count help
-review relationships supported by several notes. Edit the verb, reverse direction
+and scrolls to the original text, reusing a tab already showing that note.
+Decimal numbers and abbreviations stay within the passage. A source selector
+and **Source n of m** identify the current note; **All sources reviewed** marks
+completion. Edit the verb, reverse direction
 or retract that source; the inspector updates and offers **Undo correction**.
 No model is required. See [Relationship review](RELATIONSHIP_REVIEW.md).
 
@@ -103,6 +107,8 @@ also a command when the survivor is selected and remains available after
 restarting Obsidian. Undo restores
 entity-note bytes as well as graph records and refuses to overwrite later
 changes to those records or notes. See [merge semantics](DATA_MODEL.md#manual-entity-merges).
+After a conflicting edit causes a refusal, the reason appears once and the
+unavailable Undo action is hidden, including after restart.
 The supplemental commands are **Review relationships of selected entity**,
 **Merge selected entity into…**, and **Undo last merge**.
 
@@ -170,7 +176,9 @@ background worker, so Obsidian stays responsive while it does.
   `graph-layout.json` in the plugin folder. The next time the graph opens, or
   after you analyze another note, the map keeps its shape. Only new nodes are
   placed, next to what they connect to, and they settle while everything else
-  stays put.
+  stays put through the final spacing pass too. This also applies to agent
+  extraction and batches larger than the existing graph. Merge and Undo reuse
+  those coordinates.
 - **Arrange it yourself:** drag a node and it stays where you put it.
 - **Forces:** **Repulsion** and **Center pull** reach a layout that is still
   settling on its next step. **Link length**, **Cluster pull** and **Spacing**

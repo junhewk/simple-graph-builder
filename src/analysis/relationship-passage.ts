@@ -38,7 +38,8 @@ function sentences(body: string): Sentence[] {
 				const link = /^\s*\[Open PDF page\]\((.+)\)\s*$/.exec(line);
 				if (page && link) page.link = link[1].replace(/^<|>$/g, '');
 			} else if (line.trim() && !/^\s*(?:\[Open source PDF\]\(|[-*_]{3,}\s*$|\[\^[^\]]+\]:)/i.test(line)) {
-				const re = /[^.!?。！？]+(?:[.!?。！？]+(?=\s|$)|$)/g;
+				// Punctuation inside a decimal or abbreviation belongs to the sentence.
+				const re = /(?:[^.!?。！？]|[.!?。！？](?!\s|$))+(?:[.!?。！？]+(?=\s|$)|$)/g;
 				for (const match of line.matchAll(re)) {
 					const raw = match[0];
 					if (!passageText(raw)) continue;

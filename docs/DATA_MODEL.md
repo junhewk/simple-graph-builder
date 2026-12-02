@@ -83,9 +83,11 @@ changed nodes, edges, correction lists, resolution entries, embeddings, position
 and exact before/after bytes of modified entity notes. It is a single last-merge
 undo, survives restart, and restores those records and note bytes. Undo checks
 the post-merge records and note contents before acting and refuses to overwrite
-later edits. It does not undo unrelated graph work. The next merge replaces this
-record; clearing the graph clears it. This is additive to schema 3; older vaults
-need no migration. File modification times and Obsidian's trash history are not
+later edits. A refusal records an optional `unavailableReason` in that journal;
+the inspector and command palette then hide Undo, including after restart.
+The refusal notice is shown once per attempt. It does not undo unrelated graph
+work. The next merge replaces this record; clearing the graph clears it. This
+is additive to schema 3; older vaults need no migration. File modification times and Obsidian's trash history are not
 restored.
 
 Search, entity lookup, neighbors and paths resolve the removed names as aliases.

@@ -1,0 +1,76 @@
+{
+  "version": "0.12.3",
+  "passages": [
+    {
+      "verb": "associated with",
+      "actual": "Smoking was associated with dental caries (OR 1.32, 95% CI 1.10-1.58).",
+      "expected": "Smoking was associated with dental caries (OR 1.32, 95% CI 1.10-1.58).",
+      "match": true
+    },
+    {
+      "verb": "more common with",
+      "actual": "Dental caries was more common with suspected diabetes (21.3% vs 16.3%).",
+      "expected": "Dental caries was more common with suspected diabetes (21.3% vs 16.3%).",
+      "match": true
+    },
+    {
+      "verb": "associated with",
+      "actual": "In 2023, 21.3% of adults with suspected diabetes had dental caries.",
+      "expected": "In 2023, 21.3% of adults with suspected diabetes had dental caries.",
+      "match": true
+    },
+    {
+      "verb": "increases",
+      "actual": "Smoking (e.g. daily use) increases dental caries.",
+      "expected": "Smoking (e.g. daily use) increases dental caries.",
+      "match": true
+    },
+    {
+      "verb": "also called",
+      "actual": "Dental decay is another name for dental caries.",
+      "expected": "Dental decay is another name for dental caries.",
+      "match": true
+    }
+  ],
+  "koSelection": "공복혈당장애 군의 치아우식증 비율은 18.6%로 정상 군의 16.3%보다 높았다.",
+  "koTabsFirst": 1,
+  "anchorsMoved": 0,
+  "koHighlight": "공복혈당장애 군의 치아우식증 비율은 18.6%로 정상 군의 16.3%보다 높았다.",
+  "koProgress": "Source 1 of 1: Sources/소수점 연구.md",
+  "koTabsSecond": 1,
+  "koSelectionSecond": "공복혈당장애 군의 치아우식증 비율은 18.6%로 정상 군의 16.3%보다 높았다.",
+  "completedProgress": "All sources reviewed: Sources/소수점 연구.md",
+  "afterUndoExtent": {
+    "width": 450.1378257102583,
+    "height": 403.42808271333007
+  },
+  "undoPositionDelta": 0.03846244934485486,
+  "entityNoteBytesRestored": true,
+  "refusalCount": 1,
+  "refusalReason": "“Entities/Type 2 diabetes.md” changed after the merge. Undo would overwrite that edit.",
+  "undoActionHidden": true,
+  "laterNoteEditRetained": true,
+  "sidebar": {
+    "padding": "36px",
+    "lastRowBottom": 755.140625,
+    "statusBarTop": 773
+  },
+  "reload": {
+    "version": "0.12.3",
+    "reason": "“Entities/Type 2 diabetes.md” changed after the merge. Undo would overwrite that edit.",
+    "undoHidden": true,
+    "extent": {
+      "width": 450.2,
+      "height": 403.4
+    }
+  },
+  "mainFit": {
+    "zoom": 0.5463182897862233,
+    "nodeCount": 15
+  },
+  "assets": {
+    "main.js": "19823f7ddf4d01c54253ab08801b8c10f358a107c20693a72bb5eab8b5aa0fe9",
+    "manifest.json": "cafaebf0f8db0edd9a6383593f3631eff51f3ebfb2aa04ce3206f66382b0d7ca",
+    "styles.css": "0cdc35aa199eea4c2fff9bd9e27c557bcbd1625f9438fbedc1361a5c6412a8dc"
+  }
+}

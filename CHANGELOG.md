@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.12.3 - Keep decimal passages and graph positions intact
+
+- **Review the whole supporting sentence.** Decimal percentages, odds ratios,
+  confidence intervals and abbreviations no longer drop the beginning of a
+  passage. Korean and English highlights keep their exact source offsets.
+- **Keep the existing map when adding nodes.** New extraction batches settle
+  around remembered nodes without rescaling or repacking those positions,
+  including when a batch outnumbers the existing graph or a worker fails.
+  Merge and Undo keep the same layout.
+- **Make review navigation clearer.** The modal shows **Source 1 of 1** before
+  review and **All sources reviewed** after completion. **Open note at passage**
+  reuses an existing tab for that note. Sidebar inspector rows scroll clear of
+  Obsidian's status bar.
+- **Retire a refused merge Undo.** A conflicting edit is explained once and
+  the unavailable Undo action disappears from the inspector and command palette,
+  including after restart. Repeated clicks do not produce duplicate notices.
+
+See [the 0.12.3 acceptance report](docs/TESTING-0.12.3.md).
+
 ## 0.12.2 - Review and merge in the graph
 
 - **Merge entities without a provider.** Select an entity and choose **Merge into…**.

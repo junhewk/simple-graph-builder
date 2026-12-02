@@ -274,6 +274,28 @@ async function reviewMakesOneAttempt() {
 }
 
 async function main() {
+	{
+		const { plugin, graphCache, vault } = await fixture({ apiProvider: 'claude', apiKeys: {} });
+		const sentence = '공복혈당장애 군의 치아우식증 비율은 18.6%로 정상 군의 16.3%보다 높았다.';
+		const frontmatter = '---\ntags: [workshop]\n---\n';
+		const body = '# 결과\n\n배경 설명입니다.\n\n' + sentence + '\n';
+		const file = vault.seed('연구/소수점.md', frontmatter + body);
+		await applyExtraction(plugin, file, body, {
+			nodes: [
+				{ id: 'a', entityType: 'CONCEPT', properties: { name: '치아우식증' } },
+				{ id: 'b', entityType: 'CONCEPT', properties: { name: '공복혈당장애' } },
+			],
+			relationships: [{ source: 'a', target: 'b', relationship: 'associated with', properties: { detail: sentence } }],
+		}, { replace: true });
+		const edge = graphCache.getAllEdges().find(edge => edge.relationship === 'associated with')!;
+		const candidate = (await readRelationshipForReview(plugin, edge.id, file.path))!;
+		assert.equal(candidate.passage?.text, sentence, 'review highlights the complete decimal sentence');
+		const span = candidate.passage!.span;
+		assert.equal(body.slice(...span), sentence);
+		assert.equal(candidate.bodyStart, frontmatter.length);
+		assert.equal((frontmatter + body).slice(candidate.bodyStart + span[0], candidate.bodyStart + span[1]), sentence, 'editor selection matches the highlighted passage');
+		assert.equal(allBodies.length, 0);
+	}
 	// No model configuration: manual corrections, re-review and Undo remain local.
 	{
 		const { plugin, graphCache, vault } = await fixture({ apiProvider: 'claude', apiKeys: {} });

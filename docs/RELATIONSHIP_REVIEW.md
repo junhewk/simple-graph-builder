@@ -33,14 +33,17 @@ Manual review requires no API key or provider, including graphs built through
 
 1. Choose **Review** beside an inspector relationship or a displayed path step,
    or select an edge and choose **Review** in its inspector.
-2. Check the source name and remaining source count. With several notes, use
-   **Source note** to choose which contribution to review.
+2. Check the source name and **Source n of m**. With several notes, use
+   **Source note** to choose which contribution to review. After every source
+   has been reviewed, the modal shows **All sources reviewed**.
 3. Read the highlighted passage. Without a valid stored span, a local sentence
    locator ranks names, aliases and relationship detail, case-insensitively with
-   NFC/NFD normalization. Markdown formatting and link destinations are removed.
+   NFC/NFD normalization. Decimal points in numbers and internal punctuation in
+   abbreviations are retained. Markdown formatting and link destinations are removed.
    Converted PDF notes show the matching **Page n** heading and **Open PDF page**.
    **Open note at passage** opens the original note in the editor, selects the
-   text and scrolls to it. If nothing matches, the modal says so and offers the note.
+   text and scrolls to it, reusing an existing tab for that note. If nothing
+   matches, the modal says so and offers the note.
 4. Edit the verb, reverse direction, or choose **Retract this source**. The graph
    inspector refreshes in place with the corrected relationship and **Undo correction**.
    Continue to the next source or choose **Done**.

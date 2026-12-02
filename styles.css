@@ -796,6 +796,11 @@
 	min-height: 0;
 }
 
+/* Obsidian's desktop status bar overlays the bottom of the right sidebar. */
+.workspace-split.mod-right-split .sgb-graph-inspector .sgb-graph-panel-body {
+	padding-bottom: calc(8px + var(--status-bar-height, 28px));
+}
+
 .sgb-graph-inspector-title {
 	display: flex;
 	align-items: center;

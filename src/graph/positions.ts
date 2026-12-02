@@ -24,9 +24,6 @@ export interface PositionFile {
 	write(text: string): Promise<void>;
 }
 
-/** Reuse remembered positions when at least this share of the nodes has one. */
-export const REUSE_KNOWN_FRACTION = 0.5;
-
 const FORMAT_VERSION = 1;
 
 /** One decimal: sub-pixel precision at any zoom the view allows, a third the size. */

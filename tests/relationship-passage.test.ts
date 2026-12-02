@@ -22,5 +22,21 @@ assert.equal(page.page?.link, '연구%20논문.pdf#page=7');
 assert.ok(!page.text.includes('Open PDF') && !page.text.includes('##'));
 const stored = locateRelationshipPassage(body, left, right, '', found.span)!;
 assert.deepEqual(stored, found);
+for (const [sentence, subject, object] of [
+	['공복혈당장애 군의 치아우식증 비율은 18.6%로 정상 군의 16.3%보다 높았다.', '치아우식증', '공복혈당장애'],
+	['Smoking was associated with dental caries (OR 1.32, 95% CI 1.10-1.58).', 'Smoking', 'dental caries'],
+	['Dental caries was more common with suspected diabetes (21.3% vs 16.3%).', 'Dental caries', 'suspected diabetes'],
+	['In 2023, 21.3% of adults with suspected diabetes had dental caries.', 'suspected diabetes', 'dental caries'],
+	['Smoking (e.g. daily use) increases dental caries.', 'Smoking', 'dental caries'],
+]) {
+	const prefix = '# 결과 / Results\n\nUnrelated background.\n\n';
+	const source = prefix + sentence + '\n\n## Discussion\nUnrelated conclusion.';
+	const passage = locateRelationshipPassage(source, node(subject), node(object));
+	assert.ok(passage, sentence);
+	assert.equal(passage.text, sentence, 'decimals and abbreviations retain the whole sentence');
+	assert.deepEqual(passage.span, [prefix.length, prefix.length + sentence.length]);
+	assert.equal(source.slice(...passage.span), sentence, 'offsets round-trip to the exact original passage');
+	assert.equal(passageText(source.slice(...passage.span)), passage.text);
+}
 assert.equal(passageText('**Text** with [[Concept|a concept]] and [source](note.md) ![[image.png]] `code`'), 'Text with a concept and source code');
-console.log('relationship-passage: English detail ranking, Korean NFC/NFD, PDF page links, offsets and no-match passed');
+console.log('relationship-passage: decimals, abbreviations, English detail ranking, Korean NFC/NFD, PDF page links, offsets and no-match passed');
