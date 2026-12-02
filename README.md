@@ -8,7 +8,24 @@ This plugin builds a lightweight knowledge graph from users' Obsidian notes usin
 
 ![Graph View](https://raw.githubusercontent.com/junhewk/simple-graph-builder/master/docs/graph-view.png)
 
-## What's new in 0.12.2
+## What's new in 0.12.3
+
+- **Read the complete supporting passage.** Decimal percentages, odds ratios,
+  confidence intervals and abbreviations keep their full sentences in Korean
+  and English. **Open note at passage** selects the original text and reuses
+  a tab already showing that note.
+- **Keep your graph's shape as it grows.** New nodes from note analysis or
+  agent extraction settle around existing positions. Merge and Undo preserve
+  the map, avoiding the layout expansion that made fitted nodes look like dots.
+- **Clearer review and Undo.** Review shows **Source n of m**, then **All
+  sources reviewed** after completion. A conflicting edit produces one Undo
+  refusal notice and hides the unavailable action. The sidebar inspector's
+  last row scrolls above Obsidian's status bar.
+
+See the [changelog](CHANGELOG.md) and
+[native acceptance report](docs/TESTING-0.12.3.md).
+
+### Review and merge without a provider (0.12.2)
 
 Graphs built with your own AI app need no provider in SGB for correction.
 Choose **Review** in a relationship row, path step or selected edge to read a
