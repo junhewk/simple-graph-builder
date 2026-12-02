@@ -1,8 +1,9 @@
-import { OntologyNode, RawExtractionNode, ResolutionResult, ResolutionStats, Settings, getNodeEntityType, getEdgeRelationship, isNoteNode, normalizeKey } from '../types';
+import { RawExtractionNode, ResolutionResult, ResolutionStats, Settings, getNodeEntityType, getEdgeRelationship, isNoteNode, normalizeKey, normalizeUnicode } from '../types';
 import { GraphCache } from './cache';
 import { getEmbeddings, settingsToEmbeddingOptions, verifyEntityMatch, settingsToExtractionOptions, EmbeddingOptions } from '../extraction/llm-client';
 import { generateNodeId, generateEdgeId } from './merge';
 import { mergeRelationshipEvidence } from './relationship-evidence';
+import { nodeMedLit } from '../import/node-props';
 
 /**
  * EntityResolver implements a multi-stage hybrid entity resolution pipeline.
@@ -361,7 +362,7 @@ export class EntityResolver {
 		const sourceNode = this.cache.getNodeById(sourceNodeId);
 		const targetNode = this.cache.getNodeById(targetNodeId);
 
-		if (!sourceNode || !targetNode) {
+		if (!sourceNode || !targetNode || isNoteNode(sourceNode) || isNoteNode(targetNode)) {
 			console.error('Cannot merge: source or target node not found');
 			return false;
 		}
@@ -371,15 +372,10 @@ export class EntityResolver {
 			return false;
 		}
 
-		// Merge aliases
-		this.mergeAliases(sourceNode, targetNodeId);
-
-		// Merge source notes
-		this.mergeSourceNotes(sourceNode, targetNode);
-
 		// Redirect edges
 		this.redirectEdges(sourceNodeId, targetNodeId);
 		this.cache.remapRelationshipCorrections(sourceNodeId, targetNodeId);
+		this.cache.remapResolutions(sourceNodeId, targetNodeId);
 
 		// Transfer embedding if needed
 		const sourceEmbedding = this.cache.getEmbedding(sourceNodeId);
@@ -391,46 +387,50 @@ export class EntityResolver {
 		this.cache.removeNode(sourceNodeId);
 		this.cache.removeEmbedding(sourceNodeId);
 
-		return true;
-	}
-
-	/**
-	 * Merge aliases from source node to target.
-	 */
-	private mergeAliases(sourceNode: OntologyNode, targetNodeId: string): void {
-		this.cache.addAliasToNode(targetNodeId, sourceNode.properties.name);
-		this.cache.cacheResolution(normalizeKey(sourceNode.properties.name), targetNodeId);
-
-		const sourceAliases = sourceNode.properties.aliases || [];
-		for (const alias of sourceAliases) {
-			this.cache.addAliasToNode(targetNodeId, alias);
-			this.cache.cacheResolution(normalizeKey(alias), targetNodeId);
-		}
-	}
-
-	/**
-	 * Merge source notes from source node to target.
-	 */
-	private mergeSourceNotes(sourceNode: OntologyNode, targetNode: OntologyNode): void {
+		// The source must release its names before the target claims them.
+		const aliases = [sourceNode.properties.name, ...(sourceNode.properties.aliases ?? [])];
 		this.cache.editNode(targetNode, node => {
-			node.sourceNotes = [...new Set([...node.sourceNotes, ...sourceNode.sourceNotes])];
+			const imports = { ...nodeMedLit(node) };
+			for (const [project, incoming] of Object.entries(nodeMedLit(sourceNode))) {
+				const current = imports[project];
+				imports[project] = current ? {
+					...current,
+					entityIds: [...new Set([...current.entityIds, ...incoming.entityIds])],
+					types: [...new Set([...current.types, ...incoming.types])],
+					pages: [...new Set([...current.pages, ...incoming.pages])],
+					aliases: [...new Set([...current.aliases, ...incoming.aliases])],
+				} : incoming;
+			}
+			if (Object.keys(imports).length) node.properties.medLit = imports;
+			const seen = new Set([normalizeKey(node.properties.name)]);
+			node.properties.aliases = [...(node.properties.aliases ?? []), ...aliases].filter(alias => {
+				const key = normalizeKey(alias);
+				if (!key || seen.has(key)) return false;
+				seen.add(key);
+				return true;
+			}).map(normalizeUnicode);
+			node.sourceNotes = [...new Set([...node.sourceNotes, ...sourceNode.sourceNotes].map(normalizeUnicode))];
 		});
+		for (const alias of aliases) this.cache.cacheResolution(alias, targetNodeId);
+		this.clearSession();
+
+		return true;
 	}
 
 	/**
 	 * Redirect edges from source node to target node.
 	 */
 	private redirectEdges(sourceNodeId: string, targetNodeId: string): void {
-		const sourceEdges = this.cache.getConnectedEdges(sourceNodeId);
+		const sourceEdges = [...new Map(this.cache.getConnectedEdges(sourceNodeId).map(edge => [edge.id, edge])).values()];
 
 		for (const edge of sourceEdges) {
 			const source = edge.source === sourceNodeId ? targetNodeId : edge.source;
 			const target = edge.target === sourceNodeId ? targetNodeId : edge.target;
-			if (source === target) continue;
+			// Keep self-loops: merging concepts must not silently discard evidence.
 			const relationship = getEdgeRelationship(edge);
 			const id = generateEdgeId(source, target, relationship);
-			const existing = this.cache.getEdgeById(id) ?? this.cache.getEdgesBySource(source).find(
-				other => other.target === target && getEdgeRelationship(other) === relationship,
+			const existing = this.cache.getEdgesBySource(source).find(
+				other => other.id !== edge.id && other.target === target && normalizeKey(getEdgeRelationship(other)) === normalizeKey(relationship),
 			);
 			if (existing) this.cache.editEdge(existing, live => mergeRelationshipEvidence(live, edge));
 			else this.cache.addEdge({ ...edge, source, target, id });

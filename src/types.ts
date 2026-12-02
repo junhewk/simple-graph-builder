@@ -571,6 +571,8 @@ export interface ResolutionStats {
  * Plugin data structure (stored via loadData/saveData)
  */
 export interface PluginData {
+	/** One reversible manual entity merge; optional on older vaults. */
+	entityMergeUndo?: import('./graph/entity-merge').EntityMergeUndo;
 	settings: Settings;
 	graph: GraphData;
 	hashes: HashData;

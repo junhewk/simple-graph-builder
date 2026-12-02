@@ -169,6 +169,8 @@ export class PositionStore {
 		return this.loaded;
 	}
 
+	async reload(): Promise<void> { this.loaded = null; await this.load(); }
+
 	get(id: string): Point | undefined {
 		return this.positions.get(id);
 	}

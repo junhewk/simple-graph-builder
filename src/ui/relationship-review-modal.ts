@@ -1,4 +1,4 @@
-import { Modal, Notice, Setting } from 'obsidian';
+import { FuzzySuggestModal, MarkdownView, Modal, Notice, Setting } from 'obsidian';
 import type SimpleGraphBuilderPlugin from '../main';
 import {
 	applyRelationshipCorrection, checkOneRelationship, flagRelationship, readRelationshipForReview, relationshipReviewSources,
@@ -6,10 +6,32 @@ import {
 } from '../analysis/relationship-review';
 import type { RelationshipReview, ReviewCandidate } from '../analysis/relationship-review';
 import type { ReviewVerdict } from '../extraction/relationship-review';
-import type { EvidenceSpan } from '../types';
+import type { EvidenceSpan, OntologyEdge } from '../types';
+import { getExtractionConfigError } from '../extraction/providers/models';
+import { passageText } from '../analysis/relationship-passage';
+import { getAnalysisEligibility } from '../analysis/exclusions';
+import { computeHash } from '../graph/hashes';
+import { stripFrontmatter } from '../sync/note-content';
 
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+export class EntityRelationshipPicker extends FuzzySuggestModal<OntologyEdge> {
+	constructor(private readonly plugin: SimpleGraphBuilderPlugin, private readonly nodeId: string) {
+		super(plugin.app);
+		this.setPlaceholder('Choose a relationship to review…');
+	}
+	getItems(): OntologyEdge[] {
+		return [...new Map(this.plugin.graphCache.getConnectedEdges(this.nodeId)
+			.filter(edge => relationshipReviewSources(this.plugin, edge.id).length).map(edge => [edge.id, edge])).values()];
+	}
+	getItemText(edge: OntologyEdge): string {
+		const cache = this.plugin.graphCache;
+		const count = relationshipReviewSources(this.plugin, edge.id).length;
+		return `${cache.getNodeById(edge.source)?.properties.name ?? ''} → ${edge.relationship} → ${cache.getNodeById(edge.target)?.properties.name ?? ''} (${count} ${count === 1 ? 'source' : 'sources'})`;
+	}
+	onChooseItem(edge: OntologyEdge): void { openRelationshipReview(this.plugin, edge.id); }
 }
 
 export function openRelationshipReview(plugin: SimpleGraphBuilderPlugin, edgeId: string): void {
@@ -51,6 +73,8 @@ class RelationshipReviewModal extends Modal {
 	private changed = false;
 	private selected: string;
 	private candidate?: ReviewCandidate;
+	private readonly completed = new Set<string>();
+	private saved = false;
 
 	constructor(
 		private readonly plugin: SimpleGraphBuilderPlugin,
@@ -62,6 +86,7 @@ class RelationshipReviewModal extends Modal {
 	}
 
 	onOpen(): void {
+		this.contentEl.addClass('sgb-relationship-review');
 		this.setTitle(this.manual ? 'Review relationship' : 'Relationship review');
 		if (this.manual) void this.loadSource(this.selected);
 		else this.render();
@@ -111,6 +136,19 @@ class RelationshipReviewModal extends Modal {
 	}
 
 	private renderManual(edgeId: string, sources: string[]): void {
+		const remaining = sources.filter(note => !this.completed.has(note));
+		this.contentEl.createEl('p', { cls: 'sgb-review-progress', text: `Source ${sources.indexOf(this.selected) + 1} of ${sources.length}: ${this.selected} · ${remaining.length} remaining` });
+		if (this.saved) {
+			this.contentEl.createEl('p', { text: 'Relationship correction saved. The graph inspector has been updated.', attr: { role: 'status' } });
+			new Setting(this.contentEl)
+				.addButton(button => button.setButtonText('Undo correction').onClick(() => void undoRelationshipReview(this.plugin)))
+				.addButton(button => button.setButtonText('Done').onClick(() => this.close()));
+			if (remaining.length) new Setting(this.contentEl).addButton(button => button.setButtonText('Review next source').setCta().onClick(() => {
+				this.saved = false;
+				void this.loadSource(remaining[0]);
+			}));
+			return;
+		}
 		if (sources.length > 1) {
 			new Setting(this.contentEl).setName('Source note').addDropdown(dropdown => {
 				for (const note of sources) dropdown.addOption(note, note);
@@ -123,7 +161,9 @@ class RelationshipReviewModal extends Modal {
 			return;
 		}
 		this.showSource(candidate, this.reviews[0]?.verdict.span);
-		new Setting(this.contentEl).addButton(button => button.setButtonText('Flag for next review').onClick(() => {
+		if (getExtractionConfigError(this.plugin.settings)) {
+			this.contentEl.createEl('p', { cls: 'setting-item-description', text: 'Model checks and flags need an extraction model; manual review works without one.' });
+		} else new Setting(this.contentEl).addButton(button => button.setButtonText('Flag for next review').onClick(() => {
 			const flagged = flagRelationship(this.plugin, edgeId, candidate.note);
 			new Notice(flagged ? 'Relationship flagged for the next batch.' : 'The relationship could not be flagged.');
 		})).addButton(button => button.setButtonText('Check excerpt with model').onClick(() => void this.perform(async () => {
@@ -147,15 +187,50 @@ class RelationshipReviewModal extends Modal {
 	private showSource(candidate: ReviewCandidate, span?: EvidenceSpan): void {
 		this.contentEl.createEl('h3', { text: `${candidate.subject} ${candidate.verb} ${candidate.object}` });
 		const link = this.contentEl.createEl('button', { text: candidate.note });
-		link.addEventListener('click', () => void this.app.workspace.openLinkText(candidate.file.path, '', 'tab'));
+		link.addEventListener('click', () => void this.openPassage(candidate, false));
+		if (candidate.passage?.page) {
+			this.contentEl.createEl('h4', { text: candidate.passage.page.heading });
+			if (candidate.passage.page.link) {
+				const pageLink = candidate.passage.page.link;
+				const openPdf = this.contentEl.createEl('button', { text: 'Open PDF page' });
+				openPdf.addEventListener('click', () => {
+					if (getAnalysisEligibility(this.plugin, candidate.file).status !== 'allowed') return;
+					void this.app.workspace.openLinkText(decodeURI(pageLink), candidate.file.path, 'tab');
+				});
+			}
+		}
+		if (!candidate.passage) {
+			this.contentEl.createEl('p', { text: 'No matching supporting passage was found. Open the note to check the relationship.' });
+			return;
+		}
 		const quote = this.contentEl.createEl('blockquote');
 		const start = span && span[0] - candidate.offset;
 		const end = span && span[1] - candidate.offset;
 		if (start !== undefined && end !== undefined && start >= 0 && end <= candidate.text.length) {
-			quote.appendText(candidate.text.slice(0, start));
-			quote.createEl('mark', { text: candidate.text.slice(start, end) });
-			quote.appendText(candidate.text.slice(end));
-		} else quote.setText(candidate.text);
+			quote.appendText(passageText(candidate.text.slice(0, start)));
+			quote.createEl('mark', { text: passageText(candidate.text.slice(start, end)) });
+			quote.appendText(passageText(candidate.text.slice(end)));
+		} else quote.createEl('mark', { text: candidate.passage.text });
+		const open = this.contentEl.createEl('button', { text: 'Open note at passage' });
+		open.addEventListener('click', () => void this.openPassage(candidate, true));
+	}
+
+	private async openPassage(candidate: ReviewCandidate, scroll: boolean): Promise<void> {
+		if (getAnalysisEligibility(this.plugin, candidate.file).status !== 'allowed') return;
+		const content = await this.app.vault.read(candidate.file);
+		const split = stripFrontmatter(content);
+		if (scroll && computeHash(split.body) !== candidate.bodyHash) { new Notice('The note changed. Open the review again to locate its passage.'); return; }
+		this.close();
+		const leaf = this.app.workspace.getLeaf('tab');
+		await leaf.openFile(candidate.file, { state: { mode: 'source' } });
+		if (scroll && candidate.passage && leaf.view instanceof MarkdownView) {
+			const editor = leaf.view.editor;
+			const from = editor.offsetToPos(split.bodyStart + candidate.passage.span[0]);
+			const to = editor.offsetToPos(split.bodyStart + candidate.passage.span[1]);
+			editor.focus();
+			editor.setSelection(from, to);
+			editor.scrollIntoView({ from, to }, true);
+		}
 	}
 
 	private renderVerdict({ candidate, verdict }: RelationshipReview): void {
@@ -176,11 +251,13 @@ class RelationshipReviewModal extends Modal {
 
 	private apply(candidate: ReviewCandidate, verdict: ReviewVerdict): Promise<void> {
 		return this.perform(async () => {
-			await applyRelationshipCorrection(this.plugin, candidate, verdict);
+			const correction = await applyRelationshipCorrection(this.plugin, candidate, verdict);
 			this.changed = true;
+			this.completed.add(candidate.note);
+			this.saved = true;
 			this.reviews = this.reviews.filter(item => item.candidate !== candidate);
-			new Notice('Relationship correction saved. Use Undo last relationship correction to restore it.');
-			if (this.manual) this.close();
+			this.plugin.refreshRelationshipViews(correction);
+			new Notice('Relationship correction saved. Undo is available in the inspector.');
 		});
 	}
 }

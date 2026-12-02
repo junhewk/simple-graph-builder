@@ -28,12 +28,28 @@ Obsidian notice. It follows the same exclusions as note analysis. [Analysis excl
 
 ## Review or correct a relationship yourself
 
-1. Open the graph and select an entity.
-2. Under **Relationships** in the inspector, choose **Review relationship** and
-   select the source note you want to check.
-3. Edit the verb, reverse the direction, or choose **Retract this source**. For
-   help with the excerpt, choose **Check excerpt with model**. Use **Flag for
-   next review** to prioritize that source in a later batch.
+Manual review requires no API key or provider, including graphs built through
+`notes_to_analyze` → `get_extraction_task` → `submit_extraction`.
+
+1. Choose **Review** beside an inspector relationship or a displayed path step,
+   or select an edge and choose **Review** in its inspector.
+2. Check the source name and remaining source count. With several notes, use
+   **Source note** to choose which contribution to review.
+3. Read the highlighted passage. Without a valid stored span, a local sentence
+   locator ranks names, aliases and relationship detail, case-insensitively with
+   NFC/NFD normalization. Markdown formatting and link destinations are removed.
+   Converted PDF notes show the matching **Page n** heading and **Open PDF page**.
+   **Open note at passage** opens the original note in the editor, selects the
+   text and scrolls to it. If nothing matches, the modal says so and offers the note.
+4. Edit the verb, reverse direction, or choose **Retract this source**. The graph
+   inspector refreshes in place with the corrected relationship and **Undo correction**.
+   Continue to the next source or choose **Done**.
+
+**Check excerpt with model** and **Flag for next review** appear only with a
+configured extraction model; a one-line explanation replaces them otherwise.
+The local match is a reading aid, not a determination that the claim is true.
+It does not cross page headings and can miss pronouns or distant paraphrases.
+Excluded notes are filtered before evidence is read or displayed.
 
 Run **Review graph relationships** from the command palette to preview a
 batch of existing relationships. With automatic correction off, **Review

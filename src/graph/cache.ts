@@ -9,6 +9,7 @@ import { edgeMedLit, nodeMedLit } from '../import/node-props';
 import { mergeRelationshipEvidence } from './relationship-evidence';
 import { updateNoteHash } from './hashes';
 import type { RelationshipCorrection, RelationshipReviewState } from '../types';
+import type { EntityMergeUndo } from './entity-merge';
 
 const SAVE_DEBOUNCE_MS = 1000;
 
@@ -85,6 +86,7 @@ export class GraphCache {
 	private edges: OntologyEdge[] = [];
 	private relationshipCorrections = new Map<string, RelationshipCorrection[]>();
 	private relationshipReview: RelationshipReviewState = {};
+	private entityMergeUndo?: EntityMergeUndo;
 	private version = GRAPH_SCHEMA_VERSION;
 	private prunedLegacyEdgeCount = 0;
 	private mergedDuplicateCount = 0;
@@ -136,6 +138,7 @@ export class GraphCache {
 		if (this.loaded) return;
 
 		const data = await readData(this.plugin);
+		this.entityMergeUndo = data?.entityMergeUndo?.version === 1 ? data.entityMergeUndo : undefined;
 		const graph = data?.graph;
 
 		if (graph) {
@@ -666,6 +669,14 @@ export class GraphCache {
 		};
 	}
 
+	/** Drop the derived layer before rebuilding it after a reversible entity edit. */
+	resetNoteLayer(): void {
+		const ids = noteNodeIds(this.nodes);
+		this.nodes = this.nodes.filter(node => !isNoteNode(node));
+		this.edges = this.edges.filter(edge => !isNoteLayerEdge(edge, ids));
+		this.rebuildIndexes();
+	}
+
 	// --- Node operations (O(1) lookups) ---
 
 	getNodeById(id: string): OntologyNode | undefined {
@@ -1016,6 +1027,17 @@ export class GraphCache {
 		}
 	}
 
+	getAllRelationshipCorrections(): RelationshipCorrection[] {
+		return [...this.relationshipCorrections.values()].flat();
+	}
+
+	getEntityMergeUndo(): EntityMergeUndo | undefined { return this.entityMergeUndo; }
+
+	setEntityMergeUndo(undo?: EntityMergeUndo): void {
+		this.entityMergeUndo = undo;
+		this.markDirty();
+	}
+
 	getRelationshipReview(): Readonly<RelationshipReviewState> {
 		return this.relationshipReview;
 	}
@@ -1148,6 +1170,14 @@ export class GraphCache {
 	 */
 	getResolutionCacheSize(): number {
 		return this.resolutionCache.size;
+	}
+
+	getResolutionEntries(): [string, string][] { return [...this.resolutionCache]; }
+
+	remapResolutions(from: string, to: string): void {
+		for (const [token, id] of this.resolutionCache) {
+			if (id === from) this.cacheResolution(token, to);
+		}
 	}
 
 	// --- Embeddings ---
@@ -1420,6 +1450,7 @@ export class GraphCache {
 						relationshipReview: this.relationshipReview.cursor || this.relationshipReview.flags?.length || this.relationshipReview.lastBackgroundRequestAt
 							? this.relationshipReview : undefined,
 					};
+					data.entityMergeUndo = this.entityMergeUndo;
 					taken.graph = true;
 				}
 
@@ -1468,6 +1499,7 @@ export class GraphCache {
 		this.nodes = [];
 		this.edges = [];
 		this.relationshipCorrections.clear();
+		this.entityMergeUndo = undefined;
 		this.relationshipReview = { lastBackgroundRequestAt: this.relationshipReview.lastBackgroundRequestAt };
 		this.resolutionCache.clear();
 		this.embeddings.clear();

@@ -47,6 +47,13 @@ ANTHROPIC_API_KEY=... OPENAI_API_KEY=... GEMINI_API_KEY=... DEEPSEEK_API_KEY=...
 
 ## Before a release
 
+For graph review and merging, [the 0.12.2 acceptance report](TESTING-0.12.2.md)
+records the provider-free sidebar/main-tab checks and screenshots. Use
+`scripts/make-graph-review-test-vault.mjs` with a new directory, open that vault
+in Obsidian, then run `scripts/seed-graph-review-via-mcp.mjs` against it to build
+the fixture through the real local MCP endpoint. Check correction, retraction,
+merge comparison and Undo, including after reload with entity-note write-back on.
+
 `npm test -- pdf-layout` checks Markdown escaping, column order, running
 headers and footers, footnotes, and Korean line reflow. For an Obsidian check,
 convert a text PDF and a PDF with both OCR and image-only pages. Confirm the

@@ -58,6 +58,40 @@ Corrections apply to the reviewed note revision, including if extraction runs
 again on the same text. After the note changes, a complete re-analysis can
 refresh its contribution from the new text.
 
+## Manual entity merges
+
+Manual merges work without embeddings or an extraction provider. The user
+chooses the survivor after comparing both entities. The survivor keeps its ID,
+name, type and description; the removed entity's name and aliases join its
+aliases, and both sets of source notes are unioned with NFC normalization.
+
+Every incident relationship is re-pointed. Relationships with the same
+endpoints and normalized verb combine, retaining every distinct `noteEvidence`
+entry (including different details from the same note), imported evidence and
+corrections. A relationship between the merged pair becomes a **self-loop**:
+it stays visible and keeps its evidence so merging cannot silently discard a
+recorded claim. Correction endpoints and resolution-cache mappings follow the
+survivor. Derived note mentions, clusters, search snapshots and saved layout
+positions are refreshed. The survivor keeps its position when available.
+
+With entity-note write-back on, the removed entity's managed note goes to trash;
+the survivor and entities whose outgoing links changed are rewritten using the
+existing sync layer. Other note text is preserved by that layer.
+
+The optional top-level `entityMergeUndo` record in `data.json` journals only
+changed nodes, edges, correction lists, resolution entries, embeddings, positions
+and exact before/after bytes of modified entity notes. It is a single last-merge
+undo, survives restart, and restores those records and note bytes. Undo checks
+the post-merge records and note contents before acting and refuses to overwrite
+later edits. It does not undo unrelated graph work. The next merge replaces this
+record; clearing the graph clears it. This is additive to schema 3; older vaults
+need no migration. File modification times and Obsidian's trash history are not
+restored.
+
+Search, entity lookup, neighbors and paths resolve the removed names as aliases.
+Agent extraction tasks list surviving names and aliases to reuse, and later
+submissions resolve aliases even when embeddings are disabled.
+
 ## Entity Resolution
 
 A key insight from recent knowledge graph research is that **entity resolution is critical** for quality knowledge graphs [3]. Without proper deduplication, "AI", "artificial intelligence", and "Artificial Intelligence" appear as separate nodes, fragmenting your knowledge.

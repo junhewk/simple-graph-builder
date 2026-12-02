@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.12.2 - Review and merge in the graph
+
+- **Merge entities without a provider.** Select an entity and choose **Merge into…**.
+  Pick another canvas node or search names and aliases, compare both entities and
+  their source notes, swap the survivor if needed, then confirm. The inspector
+  offers **Undo merge**, also available from the command palette and after restart.
+- **Review from relations, paths and edges.** Compact **Review** actions work with
+  the keyboard. Clicking an edge opens its relationship and sources in the inspector.
+  Entity relationships come before collapsed note mentions. The sidebar inspector
+  is taller, with a one-click **Open graph in a main tab** action beside search.
+- **Find the supporting passage locally.** Review ranks sentence windows by both
+  entity names, aliases and relationship detail, including NFC/NFD Korean text.
+  It strips Markdown formatting, highlights the selected passage, retains PDF page
+  headings and links, and opens the note with the passage selected. No match is
+  reported plainly. Model-only controls are hidden when no extraction model is configured.
+- **Keep corrections and agent names consistent.** Correction/retraction refreshes
+  the inspector and offers Undo. Reviews identify the current source and remaining
+  source count. Merges union aliases, notes and relationship evidence (including
+  distinct entries from the same note), keep self-loops, sync entity notes and
+  invalidate graph search. Later agent extraction reuses merged names and aliases.
+- **Suggest possible duplicates locally.** Merge search suggests name variants
+  without embeddings. Suggestions require comparison and explicit confirmation.
+
+See [Graph view](docs/GRAPH_VIEW.md), [relationship review](docs/RELATIONSHIP_REVIEW.md)
+and [merge semantics and undo](docs/DATA_MODEL.md#manual-entity-merges).
+
 ## 0.12.1 - One-click ChatGPT Desktop setup
 
 - **Install for ChatGPT Desktop with one click.** In **Agent access**, choose

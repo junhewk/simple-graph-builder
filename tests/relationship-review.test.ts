@@ -274,6 +274,25 @@ async function reviewMakesOneAttempt() {
 }
 
 async function main() {
+	// No model configuration: manual corrections, re-review and Undo remain local.
+	{
+		const { plugin, graphCache, vault } = await fixture({ apiProvider: 'claude', apiKeys: {} });
+		const file = vault.seed('연구/근거.md', rejected);
+		await applyExtraction(plugin, file, rejected, extraction('uses', 'declined to adopt it'), { replace: true });
+		const candidate = (await readRelationshipForReview(plugin, oldEdge, file.path))!;
+		assert.ok(candidate.passage?.text.includes('declined to adopt'));
+		await applyRelationshipCorrection(plugin, candidate, { kind: 'replace', verb: 'evaluated' });
+		const revised = (await readRelationshipForReview(plugin, newEdge, file.path))!;
+		assert.ok(revised, 'corrected edges can be reviewed again');
+		assert.ok(revised.passage && graphCache.getEdgeById(newEdge)?.noteEvidence?.[0].span);
+		await applyRelationshipCorrection(plugin, revised, { kind: 'retract' });
+		assert.equal(graphCache.getEdgeById(newEdge), undefined);
+		assert.ok(await undoLastRelationshipCorrection(plugin));
+		assert.ok(graphCache.getEdgeById(newEdge));
+		assert.ok(await undoLastRelationshipCorrection(plugin));
+		assert.ok(graphCache.getEdgeById(oldEdge));
+		assert.equal(allBodies.length, 0);
+	}
 	await correctionsSurviveAndUndo();
 	await refreshIsSourceScoped();
 	await incompleteAndStaleExtracts();

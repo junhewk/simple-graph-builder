@@ -1,5 +1,5 @@
 import { Plugin, TFile, TFolder, debounce, Menu, Notice, WorkspaceLeaf } from 'obsidian';
-import { Settings } from './types';
+import { Settings, RelationshipCorrection } from './types';
 import { DEFAULT_SETTINGS } from './settings';
 import { migrateSettings } from './settings-migration';
 import { SettingsTab } from './ui/settings-tab';
@@ -30,6 +30,7 @@ import { SettingsSecrets, getSecretStore } from './secrets';
 import { findLiteratureLabel } from './literature/labels';
 import type { LiteratureGraphContext } from './literature/types';
 import { isPdfFile, PdfArticleConverter } from './pdf/converter';
+import { undoMerge } from './ui/entity-merge-modal';
 
 export default class SimpleGraphBuilderPlugin extends Plugin {
 	settings: Settings;
@@ -129,6 +130,20 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 			name: 'Undo last relationship correction',
 			callback: () => void undoRelationshipReview(this),
 		});
+		for (const [id, name, action] of [
+			['review-selected-entity-relationships', 'Review relationships of selected entity', (view: GraphView) => view.reviewSelectedRelationships()],
+			['merge-selected-entity', 'Merge selected entity into…', (view: GraphView) => view.startEntityMerge()],
+		] as const) this.addCommand({ id, name, checkCallback: checking => {
+			const view = this.selectedGraphView();
+			if (!view?.hasEntitySelection) return false;
+			if (!checking) action(view);
+			return true;
+		} });
+		this.addCommand({ id: 'undo-last-merge', name: 'Undo last merge', checkCallback: checking => {
+			if (!this.selectedGraphView()?.hasMergeUndoSelection) return false;
+			if (!checking) void undoMerge(this);
+			return true;
+		} });
 
 		this.addCommand({
 			id: 'search-related-notes',
@@ -442,10 +457,30 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 		openSearchModal(this, query);
 	}
 
-	refreshRelationshipViews(): void {
+	private selectedGraphView(): GraphView | undefined {
+		return this.app.workspace.getActiveViewOfType(GraphView) ?? this.app.workspace.getLeavesOfType(GRAPH_VIEW_TYPE)
+			.map(leaf => leaf.view).find((view): view is GraphView => view instanceof GraphView && view.hasEntitySelection);
+	}
+
+	async refreshEntityViews(from: string, to: string): Promise<void> {
 		this.updateStatusBar();
 		for (const leaf of this.app.workspace.getLeavesOfType(GRAPH_VIEW_TYPE)) {
-			if (leaf.view instanceof GraphView) void leaf.view.renderGraph();
+			if (leaf.view instanceof GraphView) await leaf.view.refreshAfterMerge(from, to);
+		}
+	}
+
+	async prepareEntityMerge(): Promise<void> {
+		const current = this.selectedGraphView();
+		for (const leaf of this.app.workspace.getLeavesOfType(GRAPH_VIEW_TYPE)) {
+			if (leaf.view instanceof GraphView) leaf.view.freezeMergeLayout();
+		}
+		await current?.persistMergeLayout();
+	}
+
+	refreshRelationshipViews(correction?: RelationshipCorrection): void {
+		this.updateStatusBar();
+		for (const leaf of this.app.workspace.getLeavesOfType(GRAPH_VIEW_TYPE)) {
+			if (leaf.view instanceof GraphView) void leaf.view.refreshRelationships(correction);
 		}
 	}
 

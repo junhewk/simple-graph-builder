@@ -23,6 +23,7 @@ export interface SearchResults {
 }
 
 export interface SearchBarCallbacks {
+	onOpenMain(): void;
 	onQuery(query: string): void;
 	onClear(): void;
 	onPick(row: NodeRow): void;
@@ -75,6 +76,7 @@ export class GraphSearchBar {
 		clear.addEventListener('click', () => this.clear());
 
 		this.iconButton(bar, 'maximize', 'Fit graph to view', () => this.callbacks.onFit());
+		this.iconButton(bar, 'panel-top', 'Open graph in a main tab', () => this.callbacks.onOpenMain());
 		this.iconButton(bar, 'sliders-horizontal', 'Display and forces', () => this.callbacks.onToggleControls());
 
 		this.resultsEl = this.el.createDiv({ cls: 'sgb-graph-panel sgb-graph-search-results' });
@@ -82,7 +84,7 @@ export class GraphSearchBar {
 	}
 
 	private iconButton(parent: HTMLElement, icon: string, label: string, onClick: () => void): void {
-		const button = parent.createDiv({ cls: 'clickable-icon sgb-graph-icon-button', attr: { 'aria-label': label } });
+		const button = parent.createEl('button', { cls: 'clickable-icon sgb-graph-icon-button', attr: { 'aria-label': label, title: label } });
 		setIcon(button, icon);
 		button.addEventListener('click', onClick);
 	}
@@ -192,6 +194,7 @@ function renderNodeRow(
 // ============================================
 
 export interface InspectorRelation {
+	mention?: boolean;
 	edgeId: string;
 	verb: string;
 	/** 'out': this node is the subject; 'in': the other node is. */
@@ -205,10 +208,15 @@ export interface InspectorRelation {
 export interface PathStep {
 	node: NodeRow;
 	/** Edge that led here from the previous step. */
-	via?: { edgeId: string; verb: string; direction: 'out' | 'in'; detail?: string; evidence?: { path: string; quote?: string }[] };
+	via?: { edgeId: string; verb: string; direction: 'out' | 'in'; detail?: string; evidence?: { path: string; quote?: string }[]; reviewable?: boolean };
 }
 
 export interface InspectorData {
+	mergeable?: boolean;
+	pickingMerge?: boolean;
+	undoMerge?: string;
+	undoCorrection?: string;
+	relationship?: { edgeId: string; subject: NodeRow; object: NodeRow; verb: string; detail?: string; evidence: { path: string; quote?: string }[]; reviewable: boolean };
 	node: NodeRow;
 	description?: string;
 	degree: number;
@@ -223,6 +231,11 @@ export interface InspectorData {
 }
 
 export interface InspectorCallbacks {
+	onMergeStart(): void;
+	onMergeSearch(): void;
+	onMergeCancel(): void;
+	onUndoMerge(): void;
+	onUndoCorrection(): void;
 	onNavigate(row: NodeRow, edgeId?: string): void;
 	onOpenNote(path: string): void;
 	onClose(): void;
@@ -285,6 +298,18 @@ export class GraphInspector {
 		if (this.collapsed) return;
 
 		const body = this.el.createDiv({ cls: 'sgb-graph-panel-body' });
+		if (data.undoMerge) this.feedback(body, data.undoMerge, 'Undo merge', () => this.callbacks.onUndoMerge());
+		if (data.undoCorrection) this.feedback(body, data.undoCorrection, 'Undo correction', () => this.callbacks.onUndoCorrection());
+		if (data.relationship) {
+			const rel = data.relationship;
+			body.createEl('h3', { cls: 'sgb-graph-relationship-title', text: `${rel.subject.name} → ${rel.verb} → ${rel.object.name}` });
+			if (rel.reviewable) this.reviewButton(body, rel.edgeId);
+			if (rel.detail) body.createEl('p', { text: rel.detail });
+			renderNodeRow(body, rel.subject, () => this.callbacks.onNavigate(rel.subject), path => this.callbacks.onOpenNote(path));
+			renderNodeRow(body, rel.object, () => this.callbacks.onNavigate(rel.object), path => this.callbacks.onOpenNote(path));
+			this.renderEvidence(body, rel.evidence, true);
+			return;
+		}
 
 		if (data.trail.length > 0) this.renderTrail(body, data);
 
@@ -292,12 +317,27 @@ export class GraphInspector {
 			cls: 'sgb-graph-node-type',
 			text: `${data.node.type} (${data.degree} connection${data.degree === 1 ? '' : 's'})`,
 		});
-		if (data.description) body.createDiv({ cls: 'sgb-graph-inspector-description', text: data.description });
+		if (data.description) {
+			const description = body.createEl('details', { cls: 'sgb-graph-inspector-description' });
+			description.createEl('summary', { text: 'Description' });
+			description.createDiv({ text: data.description });
+		}
 
 		this.renderActions(body, data);
 		if (data.path) this.renderPath(body, data.path);
 		this.renderRelations(body, data);
 		this.renderNotes(body, data);
+	}
+
+	private feedback(parent: HTMLElement, text: string, label: string, action: () => void): void {
+		const feedback = parent.createDiv({ cls: 'sgb-graph-feedback', attr: { role: 'status' } });
+		feedback.createSpan({ text });
+		feedback.createEl('button', { text: label }).addEventListener('click', action);
+	}
+
+	private reviewButton(parent: HTMLElement, edgeId: string): void {
+		const button = parent.createEl('button', { text: 'Review', cls: 'sgb-graph-review', attr: { 'aria-label': 'Review relationship', title: 'Review relationship' } });
+		button.addEventListener('click', event => { event.stopPropagation(); this.callbacks.onReviewRelationship(edgeId); });
 	}
 
 	private renderTrail(parent: HTMLElement, data: InspectorData): void {
@@ -313,6 +353,13 @@ export class GraphInspector {
 
 	private renderActions(parent: HTMLElement, data: InspectorData): void {
 		const actions = parent.createDiv({ cls: 'sgb-graph-inspector-actions' });
+		if (data.mergeable) {
+			if (data.pickingMerge) {
+				actions.createEl('button', { text: 'Search merge target…' }).addEventListener('click', () => this.callbacks.onMergeSearch());
+				actions.createEl('button', { text: 'Cancel merge' }).addEventListener('click', () => this.callbacks.onMergeCancel());
+				parent.createDiv({ text: 'Pick another entity on the graph, or search by name. Esc cancels.', cls: 'sgb-graph-pick-hint', attr: { role: 'status' } });
+			} else actions.createEl('button', { text: 'Merge into…' }).addEventListener('click', () => this.callbacks.onMergeStart());
+		}
 
 		const focus = actions.createDiv({ cls: 'sgb-graph-segmented', attr: { 'aria-label': 'Show only nearby nodes' } });
 		for (const [hops, label] of [[0, 'All'], [1, '1 hop'], [2, '2 hops']] as const) {
@@ -357,10 +404,11 @@ export class GraphInspector {
 		const list = parent.createDiv({ cls: 'sgb-graph-path' });
 		for (const step of path) {
 			if (step.via) {
-				list.createDiv({
+				const verb = list.createDiv({
 					cls: 'sgb-graph-path-verb',
 					text: step.via.direction === 'out' ? `↓ ${step.via.verb}` : `↑ ${step.via.verb}`,
 				});
+				if (step.via.reviewable) this.reviewButton(verb, step.via.edgeId);
 			}
 			renderNodeRow(list, step.node, () => this.callbacks.onNavigate(step.node), path => this.callbacks.onOpenNote(path));
 			if (step.via?.detail) list.createDiv({ text: step.via.detail, cls: 'sgb-graph-node-reason' });
@@ -370,12 +418,23 @@ export class GraphInspector {
 
 	private renderRelations(parent: HTMLElement, data: InspectorData): void {
 		if (data.relations.length === 0) return;
-		parent.createDiv({ cls: 'sgb-graph-panel-subheading', text: `Relationships (${data.relations.length})` });
+		const entities = data.relations.filter(relation => !relation.mention);
+		const mentions = data.relations.filter(relation => relation.mention);
+		if (entities.length) this.relationGroup(parent, entities);
+		if (mentions.length) {
+			const details = parent.createEl('details', { cls: 'sgb-graph-mentions' });
+			details.createEl('summary', { text: `Note mentions (${mentions.length})` });
+			this.relationGroup(details, mentions);
+		}
+	}
+
+	private relationGroup(parent: HTMLElement, relations: InspectorRelation[]): void {
+		parent.createDiv({ cls: 'sgb-graph-panel-subheading', text: `Relationships (${relations.length})` });
 
 		// Group by verb and direction, most frequent first, so "uses" with
 		// thirty objects reads as one line of thought instead of thirty
 		const groups = new Map<string, InspectorRelation[]>();
-		for (const relation of data.relations) {
+		for (const relation of relations) {
 			const key = `${relation.direction}\u0000${relation.verb}`;
 			const group = groups.get(key);
 			if (group) group.push(relation);
@@ -394,20 +453,14 @@ export class GraphInspector {
 			});
 			for (const relation of group.slice(0, limit - shown)) {
 				const row = renderNodeRow(parent, relation.other, () => this.callbacks.onNavigate(relation.other, relation.edgeId), path => this.callbacks.onOpenNote(path));
+				if (relation.reviewable) this.reviewButton(row.querySelector<HTMLElement>('.sgb-graph-node-row-line') ?? row, relation.edgeId);
 				if (relation.detail) row.createDiv({ cls: 'sgb-graph-node-reason', text: relation.detail });
 				this.renderEvidence(row, relation.evidence);
-				if (relation.reviewable) {
-					const review = row.createEl('button', { text: 'Review relationship', cls: 'sgb-graph-more' });
-					review.addEventListener('click', event => {
-						event.stopPropagation();
-						this.callbacks.onReviewRelationship(relation.edgeId);
-					});
-				}
 				shown++;
 			}
 		}
-		if (shown < data.relations.length) {
-			const more = parent.createEl('button', { text: `Show all ${data.relations.length}`, cls: 'sgb-graph-more' });
+		if (shown < relations.length) {
+			const more = parent.createEl('button', { text: `Show all ${relations.length}`, cls: 'sgb-graph-more' });
 			more.addEventListener('click', () => {
 				this.showAllRelations = true;
 				this.show(this.data);
@@ -430,9 +483,10 @@ export class GraphInspector {
 		}
 	}
 
-	private renderEvidence(parent: HTMLElement, evidence?: { path: string; quote?: string }[]): void {
+	private renderEvidence(parent: HTMLElement, evidence?: { path: string; quote?: string }[], open = false): void {
 		if (!evidence?.length) return;
 		const details = parent.createEl('details', { cls: 'sgb-graph-evidence' });
+		details.open = open;
 		details.addEventListener('click', event => event.stopPropagation());
 		details.createEl('summary', { text: `Supporting sources (${new Set(evidence.map(ref => ref.path)).size})` });
 		for (const ref of evidence) {

@@ -88,7 +88,7 @@ export function mergeRelationshipEvidence(target: OntologyEdge, source: Ontology
 	rememberLegacyImportSource(source);
 	const evidence = [...noteRelationshipEvidence(target)];
 	for (const item of noteRelationshipEvidence(source)) {
-		if (!evidence.some(other => other.note === item.note && other.correctionId === item.correctionId)) evidence.push(item);
+		if (!evidence.some(other => JSON.stringify(other) === JSON.stringify(item))) evidence.push(item);
 	}
 	const imports = { ...edgeMedLit(target) };
 	for (const [id, incoming] of Object.entries(edgeMedLit(source))) {

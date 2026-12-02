@@ -13,6 +13,8 @@ import {
 import { stripFrontmatter } from '../sync/note-content';
 import { upsertEntityNotes } from '../sync';
 import { getAnalysisEligibility } from './exclusions';
+import { locateRelationshipPassage } from './relationship-passage';
+import type { SupportingPassage } from './relationship-passage';
 
 const MAX_FLAGS = 32;
 const MAX_SCANNED_EDGES = 128;
@@ -22,12 +24,16 @@ const EXCERPT_CHARS = 520;
 const running = new WeakSet<SimpleGraphBuilderPlugin>();
 
 export interface ReviewCandidate extends RelationshipExcerpt {
+	passage?: SupportingPassage;
+	/** Offset of the body in the full note, for editor navigation. */
+	bodyStart: number;
 	edgeId: string;
 	claim: RelationshipClaim;
 	note: string;
 	file: TFile;
 	bodyHash: string;
 	extractedHash?: string;
+	evidenceCorrectionId?: string;
 	mtime?: number;
 }
 
@@ -53,7 +59,7 @@ export function relationshipReviewSources(plugin: SimpleGraphBuilderPlugin, id: 
 	const subject = edge && plugin.graphCache.getNodeById(edge.source);
 	const object = edge && plugin.graphCache.getNodeById(edge.target);
 	if (!edge || !subject || !object || isNoteNode(subject) || isNoteNode(object)) return [];
-	return noteRelationshipEvidence(edge).filter(item => !item.correctionId && eligibleFile(plugin, item.note)).map(item => item.note);
+	return [...new Set(noteRelationshipEvidence(edge).filter(item => eligibleFile(plugin, item.note)).map(item => item.note))];
 }
 
 export function flagRelationship(plugin: SimpleGraphBuilderPlugin, id: string, note: string): boolean {
@@ -71,6 +77,7 @@ interface SourceText {
 	file: TFile;
 	body: string;
 	bodyHash: string;
+	bodyStart: number;
 	mtime?: number;
 }
 
@@ -78,9 +85,9 @@ async function readSource(plugin: SimpleGraphBuilderPlugin, note: string): Promi
 	const file = eligibleFile(plugin, note);
 	if (!file) return;
 	const mtime = file.stat?.mtime;
-	const body = stripFrontmatter(await plugin.app.vault.read(file)).body;
+	const { body, bodyStart } = stripFrontmatter(await plugin.app.vault.read(file));
 	if (file !== eligibleFile(plugin, note) || mtime !== file.stat?.mtime || body.length > MAX_SOURCE_BYTES) return;
-	return { file, body, bodyHash: computeHash(body), mtime };
+	return { file, body, bodyStart, bodyHash: computeHash(body), mtime };
 }
 
 function firstMentions(body: string, node: OntologyNode): RegExpMatchArray[] {
@@ -95,33 +102,19 @@ function firstMentions(body: string, node: OntologyNode): RegExpMatchArray[] {
 	return matches;
 }
 
-function excerptAround(body: string, subject: OntologyNode, object: OntologyNode): { text: string; offset: number } {
-	if (body.length <= EXCERPT_CHARS) return { text: body, offset: 0 };
-	const left = firstMentions(body, subject);
-	const right = firstMentions(body, object);
-	let center = left[0]?.index ?? right[0]?.index ?? Math.floor(EXCERPT_CHARS / 2);
-	let distance = Infinity;
-	for (const a of left) {
-		for (const b of right) {
-			const from = Math.min(a.index ?? 0, b.index ?? 0);
-			const to = Math.max((a.index ?? 0) + a[0].length, (b.index ?? 0) + b[0].length);
-			if (to - from >= distance) continue;
-			distance = to - from;
-			if (distance < EXCERPT_CHARS) center = (from + to) / 2;
-		}
-	}
-	const offset = Math.max(0, Math.min(body.length - EXCERPT_CHARS, Math.floor(center - EXCERPT_CHARS / 2)));
-	return { text: body.slice(offset, offset + EXCERPT_CHARS), offset };
-}
-
 function makeCandidate(plugin: SimpleGraphBuilderPlugin, edge: OntologyEdge, note: string, source: SourceText): ReviewCandidate | undefined {
 	const { body, file, bodyHash, mtime } = source;
 	const subject = plugin.graphCache.getNodeById(edge.source);
 	const object = plugin.graphCache.getNodeById(edge.target);
-	const evidence = noteRelationshipEvidence(edge).find(item => item.note === note && !item.correctionId);
+	const evidence = noteRelationshipEvidence(edge).find(item => item.note === note);
 	if (!subject || !object || isNoteNode(subject) || isNoteNode(object) || !evidence) return;
+	const passage = locateRelationshipPassage(body, subject, object, evidence.detail,
+		evidence.bodyHash === bodyHash ? evidence.span : undefined);
+	const offset = passage?.span[0] ?? 0;
 	return {
-		...excerptAround(body, subject, object), edgeId: edge.id, note, file, bodyHash, mtime, extractedHash: evidence.bodyHash,
+		text: passage ? body.slice(offset, Math.min(passage.span[1], offset + EXCERPT_CHARS)) : '', offset,
+		passage, bodyStart: source.bodyStart, edgeId: edge.id, note, file, bodyHash, mtime, extractedHash: evidence.bodyHash,
+		evidenceCorrectionId: evidence.correctionId,
 		subject: subject.properties.name, object: object.properties.name, verb: edge.relationship,
 		claim: { source: edge.source, target: edge.target, relationship: edge.relationship },
 	};
@@ -137,7 +130,7 @@ export async function readRelationshipForReview(plugin: SimpleGraphBuilderPlugin
 function currentEdge(plugin: SimpleGraphBuilderPlugin, candidate: ReviewCandidate): OntologyEdge | undefined {
 	const edge = plugin.graphCache.getEdgeById(candidate.edgeId);
 	if (edge && relationshipId(edge) === relationshipId(candidate.claim) && noteRelationshipEvidence(edge).some(
-		item => !item.correctionId && item.note === candidate.note && item.bodyHash === candidate.extractedHash,
+		item => item.correctionId === candidate.evidenceCorrectionId && item.note === candidate.note && item.bodyHash === candidate.extractedHash,
 	)) return edge;
 }
 
@@ -324,12 +317,16 @@ function proposedReplacement(edge: RelationshipClaim, verdict: ReviewVerdict): R
 
 export async function applyRelationshipCorrection(
 	plugin: SimpleGraphBuilderPlugin, candidate: ReviewCandidate, verdict: ReviewVerdict,
-): Promise<void> {
+): Promise<RelationshipCorrection> {
 	if (verdict.kind !== 'retract' && verdict.kind !== 'replace') throw new Error('Choose a correction first.');
 	const source = await readSource(plugin, candidate.note);
+	if (!verdict.span && candidate.passage && source) verdict = {
+		...verdict, span: candidate.passage.span, quote: source.body.slice(...candidate.passage.span),
+	};
 	const correction = stageRelationshipCorrection(plugin, candidate, verdict, source);
 	await plugin.graphCache.flush();
 	await syncCorrections(plugin, [correction]);
+	return correction;
 }
 
 function stageRelationshipCorrection(
@@ -337,7 +334,7 @@ function stageRelationshipCorrection(
 ): RelationshipCorrection {
 	const cache = plugin.graphCache;
 	const edge = currentEdge(plugin, candidate);
-	const evidence = edge && noteRelationshipEvidence(edge).find(item => item.note === candidate.note && !item.correctionId);
+	const evidence = edge && noteRelationshipEvidence(edge).find(item => item.note === candidate.note && item.correctionId === candidate.evidenceCorrectionId);
 	if (!source || source.file !== candidate.file || source.bodyHash !== candidate.bodyHash || !edge || !evidence) {
 		throw new Error('The note or relationship changed. Open the review again.');
 	}
@@ -348,13 +345,13 @@ function stageRelationshipCorrection(
 	const replacement = proposedReplacement(edge, verdict);
 	if (verdict.kind === 'replace' && !replacement) throw new Error('Enter a different verb of up to 64 characters or reverse the direction.');
 	const correction: RelationshipCorrection = {
-		id: `${edge.id}\u0000${source.bodyHash}`, original: candidate.claim, evidence: { ...evidence, bodyHash: source.bodyHash, checked: true },
+		id: `${edge.id}\u0000${source.bodyHash}\u0000${Date.now()}`, original: candidate.claim, evidence: { ...evidence, bodyHash: source.bodyHash, checked: true },
 		replacement, span: verdict.span, appliedAt: Date.now(),
 	};
 	const previous = cache.getRelationshipCorrections(candidate.note);
-	removeRelationshipEvidence(cache, edge, item => item.note === candidate.note && !item.correctionId);
+	removeRelationshipEvidence(cache, edge, item => item.note === candidate.note && item.correctionId === candidate.evidenceCorrectionId);
 	if (replacement) upsertRelationshipEvidence(cache, replacement, {
-		note: candidate.note, bodyHash: source.bodyHash, span: verdict.span, correctionId: correction.id,
+		note: candidate.note, bodyHash: source.bodyHash, span: verdict.span, detail: evidence.detail, correctionId: correction.id,
 	});
 	cache.setRelationshipCorrections(candidate.note, [...previous, correction]);
 	return correction;

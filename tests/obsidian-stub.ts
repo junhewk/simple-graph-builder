@@ -33,6 +33,10 @@ export class TFolder extends TAbstractFile {
 /** Enough of the view/modal surface for suites that import UI modules. */
 export class ItemView { constructor(_leaf?: unknown) { /* stub */ } }
 export class Modal { constructor(_app?: unknown) { /* stub */ } }
+export class FuzzySuggestModal<T> extends Modal {
+  setPlaceholder(_text: string) { /* stub */ }
+  getItems(): T[] { return []; }
+}
 export class Setting { constructor(_el?: unknown) { /* stub */ } }
 export class WorkspaceLeaf {}
 export function setIcon(_el: unknown, _icon: string) { /* stub */ }

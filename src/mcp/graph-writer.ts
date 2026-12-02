@@ -194,12 +194,13 @@ export class GraphWriter {
 
 	/** Entities the read-only tools would serve, most-mentioned first. */
 	private existingEntityNames(): string[] {
+		const mergedTarget = this.plugin.graphCache.getEntityMergeUndo()?.targetId;
 		return this.plugin.graphCache.getAllNodes()
 			.filter(node => !isNoteNode(node))
-			.map(node => ({ name: node.properties.name, notes: node.sourceNotes.filter(p => this.isVisible(p)).length }))
+			.map(node => ({ name: node.properties.name, aliases: node.properties.aliases ?? [], merged: node.id === mergedTarget, notes: node.sourceNotes.filter(p => this.isVisible(p)).length }))
 			.filter(entry => entry.notes > 0)
-			.sort((a, b) => b.notes - a.notes || a.name.localeCompare(b.name))
-			.map(entry => entry.name);
+			.sort((a, b) => Number(b.merged) - Number(a.merged) || b.notes - a.notes || a.name.localeCompare(b.name))
+			.flatMap(entry => [entry.name, ...entry.aliases]);
 	}
 }
 

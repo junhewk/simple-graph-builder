@@ -206,6 +206,8 @@ function sameAliases(current: unknown, next: string[]): boolean {
 }
 
 export interface UpsertOptions {
+	/** Journal the original bytes before a manual merge changes a note. */
+	beforeWrite?: (path: string) => Promise<void>;
 	/**
 	 * Called before each note is written, with 1-based progress. Return false to
 	 * stop. Vault-wide runs use it to report progress, let Obsidian repaint, and
@@ -265,6 +267,7 @@ export async function upsertEntityNotes(
 
 		const path = storedPath(node);
 		if (!path) continue;
+		await options.beforeWrite?.(path);
 
 		let file = fileAt(plugin, path);
 		let isNew = false;

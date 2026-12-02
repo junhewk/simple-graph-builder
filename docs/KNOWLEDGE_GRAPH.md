@@ -2,6 +2,16 @@
 
 A lightweight, high-performance knowledge graph extraction system using LLMs with structured output and hybrid entity resolution. Designed as a practical alternative to heavier frameworks like Microsoft GraphRAG or LightRAG.
 
+## Obsidian graph correction (0.12.2)
+
+The current Obsidian implementation supports manual relationship review and
+entity merging directly in its graph inspector without a provider. Merge
+comparison, direction swapping, evidence-preserving edge combination and
+persisted last-merge undo are described in [Graph view](GRAPH_VIEW.md) and
+[Data model](DATA_MODEL.md#manual-entity-merges). Merged names remain aliases
+for search and subsequent agent extraction. Merge-created self-loops are kept.
+The pipeline discussion below is historical background, not the plugin's storage architecture.
+
 ## Background & Motivation
 
 ### Why Not Use Existing Solutions?

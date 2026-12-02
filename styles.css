@@ -389,7 +389,7 @@
 
 /* Entity Merge Modal */
 .entity-merge-modal {
-	min-width: 450px;
+	min-width: 0;
 	max-width: 600px;
 }
 
@@ -507,7 +507,9 @@
 .entity-merge-modal .merge-preview {
 	margin-top: 0.75em;
 	padding: 0.75em;
-	background: var(--background-modifier-message);
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	border: 1px solid var(--background-modifier-border);
 	border-radius: 4px;
 	font-size: 0.9em;
 }
@@ -1065,3 +1067,51 @@
 	.sgb-literature-columns { grid-template-columns: minmax(0, 1fr); }
 	.sgb-literature-list { max-height: 32vh; }
 }
+
+/* Graph corrections and manual entity merging (provider independent). */
+.sgb-graph-review {
+	flex: none;
+	margin-left: auto;
+	padding: 2px 6px;
+	height: auto;
+	font-size: var(--font-ui-smaller);
+}
+.sgb-graph-path-verb {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.sgb-graph-feedback {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding: 6px;
+	margin-bottom: 6px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	overflow-wrap: anywhere;
+}
+.sgb-graph-feedback button { height: auto; padding: 3px 8px; }
+.sgb-graph-relationship-title { font-size: var(--font-ui-small); overflow-wrap: anywhere; }
+.sgb-graph-mentions { margin-top: 10px; }
+.sgb-graph-pick-hint { color: var(--text-accent); overflow-wrap: anywhere; }
+.sgb-graph-icon-button { padding: 3px; height: auto; flex: none; }
+.entity-merge-modal { overflow-wrap: anywhere; }
+.entity-merge-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.entity-merge-entity { min-width: 0; padding: 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
+.entity-merge-modal .entity-search-result { display: flex; flex-direction: column; align-items: flex-start; width: 100%; height: auto; white-space: normal; text-align: left; }
+.entity-merge-modal .entity-search-result .entity-label { background: var(--background-secondary); color: var(--text-muted); }
+.entity-merge-modal details button { display: block; height: auto; max-width: 100%; white-space: normal; text-align: left; margin: 4px 0; }
+.entity-merge-modal .setting-item-control { flex-wrap: wrap; gap: 6px; }
+.sgb-review-progress { color: var(--text-muted); overflow-wrap: anywhere; }
+.sgb-relationship-review { overflow-wrap: anywhere; }
+.sgb-relationship-review .setting-item-control { flex-wrap: wrap; gap: 6px; }
+@media (max-width: 600px) { .entity-merge-compare { grid-template-columns: minmax(0, 1fr); } }
+@container sgb-graph (max-width: 520px) {
+	.sgb-graph-inspector { max-height: 65%; }
+	.sgb-graph-node-row-line { flex-wrap: wrap; }
+	.sgb-graph-inspector-actions { gap: 5px; }
+}
+.sgb-relationship-review mark { background-color: rgba(251, 191, 36, 0.3); color: var(--text-normal); border-radius: 2px; }

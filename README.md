@@ -8,7 +8,16 @@ This plugin builds a lightweight knowledge graph from users' Obsidian notes usin
 
 ![Graph View](https://raw.githubusercontent.com/junhewk/simple-graph-builder/master/docs/graph-view.png)
 
-## What's new in 0.12.1
+## What's new in 0.12.2
+
+Graphs built with your own AI app need no provider in SGB for correction.
+Choose **Review** in a relationship row, path step or selected edge to read a
+locally highlighted source passage, correct or retract it, and Undo in the inspector.
+Choose **Merge into…** on an entity, pick or search a target, compare both,
+confirm, and use **Undo merge** if needed. Names and aliases remain usable by
+agent search and later extraction. [Graph workflow](docs/GRAPH_VIEW.md#review-and-merge-without-a-provider)
+
+## ChatGPT Desktop setup (0.12.1)
 
 - **Connect ChatGPT Desktop with one click.** In **Agent access**, choose
   **Install** next to **ChatGPT Desktop**, then **Install** in ChatGPT
@@ -53,7 +62,8 @@ Traditional knowledge graphs often require complex schemas with dozens of entity
 - **Entity extraction** uses your configured model to extract entities and relationships at the depth you choose. The plugin validates the structured output before updating the graph.
 - **Hybrid entity resolution** (opt-in): A multi-stage pipeline of fast lookups, embedding similarity and LLM verification merges "AI", "artificial intelligence" and "인공지능" into one entity (inspired by KGGen [3])
 - **Notes in the graph**: Each analyzed note becomes a node linked to the entities it mentions and the notes it wikilinks
-- **Relationship correction** lets you edit a relationship against its source note or opt in to small background reviews that apply corrections over time.
+- **Relationship review and correction** works from inspector rows, path steps and selected edges. Locate likely source passages locally, edit or retract a claim, and Undo in the inspector without a provider. Model-assisted and background review remain optional.
+- **Manual entity merging** lets you pick or search a target, compare both entities and their sources, choose which name survives, and Undo the merge. Evidence and aliases are preserved, including for subsequent agent extraction.
 - **Interactive graph view**: Search the graph in place, inspect and walk its relationships, focus on a neighborhood, find paths, and adjust appearance, forces and clusters live. Fast on graphs of thousands of nodes
 - **Advanced search**: Notes and entities ranked by text match plus graph proximity (Personalized PageRank, as in HippoRAG [6]), with an explanation for every result and no API calls
 - **Find more literature**: Develop editable PubMed/OpenAlex searches from explored concepts and paths, inspect citations and abstracts in Obsidian, and open articles externally
@@ -118,6 +128,9 @@ converted note to the knowledge graph, open it and run **Analyze current note**.
 | Command | Description |
 |---------|-------------|
 | `Analyze current note` | Extract entities from the active note |
+| `Review relationships of selected entity` | Choose a relationship of the graph selection for manual review |
+| `Merge selected entity into…` | Pick or search an entity to compare and merge |
+| `Undo last merge` | Restore the selected survivor's last merge, including entity notes |
 | `Review graph relationships` | Check a batch of up to six existing relationships against short excerpts from their source notes |
 | `Undo last relationship correction` | Restore the last correction while its source note revision is still current |
 | `Search graph and notes` | Advanced search over notes and entities (no API calls) |
@@ -135,7 +148,7 @@ converted note to the knowledge graph, open it and run **Analyze current note**.
 The ribbon icon offers **Analyze current note** and **Open graph view**. The status bar shows node counts by type.
 
 To correct a single relationship, select an entity in the graph and choose
-**Review relationship** in the inspector. You can edit the verb, reverse the
+**Review** in the inspector, on a path step, or on a selected edge. You can edit the verb, reverse the
 direction, or retract the selected note as a source. These edits work locally.
 Use **Check excerpt with model** in the same dialog for suggestions.
 Enable **Automatically correct relationships** to let Obsidian check a small

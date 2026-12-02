@@ -4,6 +4,7 @@ import fcose from 'cytoscape-fcose';
 import SimpleGraphBuilderPlugin from '../main';
 import { describeWhy } from '../commands/search';
 import { getEntityTypeColor, normalizeKey, normalizeUnicode } from '../types';
+import type { RelationshipCorrection } from '../types';
 import { captureGraphContext, ExplorationTrail, relationshipEvidence } from '../literature/context';
 import { readVaultReferences } from '../literature/vault-index';
 import { refineLayout, spacingForNodeCount, LayoutNode, LayoutEdge } from '../graph/layout';
@@ -19,8 +20,10 @@ import {
 } from '../graph/display';
 import { ClusterResult, clusterColor, detectClusters } from '../graph/clusters';
 import { GraphControlsPanel, GraphLegend } from './graph-controls';
-import { noteRelationshipEvidence } from '../graph/relationship-evidence';
-import { openRelationshipReview } from './relationship-review-modal';
+import { relationshipId } from '../graph/relationship-evidence';
+import { relationshipReviewSources } from '../analysis/relationship-review';
+import { EntityRelationshipPicker, openRelationshipReview, undoRelationshipReview } from './relationship-review-modal';
+import { EntityMergeModal, undoMerge } from './entity-merge-modal';
 import {
 	GraphInspector,
 	GraphSearchBar,
@@ -419,6 +422,8 @@ export class GraphView extends ItemView {
 	// Exploration state. applyEmphasis turns all of it into element classes.
 	/** Node the inspector shows and the highlight is anchored to, if any. */
 	private selectedNodeId: string | null = null;
+	private selectedEdgeId: string | null = null;
+	private pickingMerge = false;
 	/** Nodes selected before the current one, oldest first. */
 	private trail: string[] = [];
 	/** Show only this many hops around the selection; 0 shows everything. */
@@ -498,6 +503,13 @@ export class GraphView extends ItemView {
 				evt.preventDefault();
 			}
 		});
+		this.registerDomEvent(container, 'keydown', (evt: KeyboardEvent) => {
+			if (evt.key === 'Escape' && this.pickingMerge) {
+				this.pickingMerge = false;
+				this.renderInspector();
+				evt.preventDefault(); evt.stopPropagation();
+			}
+		}, true);
 
 		// Create tooltip element (positioned absolutely, won't affect layout)
 		// Styles defined in styles.css via .graph-tooltip class
@@ -513,8 +525,14 @@ export class GraphView extends ItemView {
 			onOpenNote: path => void this.openNote(path),
 			onToggleControls: () => this.controls?.toggle(),
 			onFit: () => this.fitToFocus(),
+			onOpenMain: () => void this.openInMain(),
 		});
 		this.inspector = new GraphInspector(left, {
+			onMergeStart: () => this.startEntityMerge(),
+			onMergeSearch: () => this.searchMergeTarget(),
+			onMergeCancel: () => { this.pickingMerge = false; this.renderInspector(); },
+			onUndoMerge: () => void undoMerge(this.plugin),
+			onUndoCorrection: () => void undoRelationshipReview(this.plugin),
 			onNavigate: (row, edgeId) => this.pick(row, edgeId),
 			onReviewRelationship: edgeId => openRelationshipReview(this.plugin, edgeId),
 			onOpenNote: path => void this.openNote(path),
@@ -524,6 +542,7 @@ export class GraphView extends ItemView {
 				if (this.selectedNodeId) void this.searchAround(this.selectedNodeId);
 			},
 			onPathStart: () => {
+				this.pickingMerge = false;
 				this.pickingPath = true;
 				this.path = null;
 				this.applyEmphasis();
@@ -738,7 +757,7 @@ export class GraphView extends ItemView {
 						source: edge.source,
 						target: edge.target,
 						relationship: edge.relationship || edge.type || 'relates to',
-						detail: edge.properties?.detail,
+						detail: this.visibleEdgeDetail(edge.id),
 						opacity: metric.opacity,
 						overviewOpacity: metric.overviewOpacity,
 					},
@@ -833,6 +852,8 @@ export class GraphView extends ItemView {
 		cy.on('tap', 'node', (evt: cytoscape.EventObject) => {
 			const node = evt.target as cytoscape.NodeSingular;
 			pendingRelease = null;
+			if (this.pickingMerge) { this.pickMergeTarget(node.id()); return; }
+			if (this.selectedEdgeId) { this.selectNode(node.id(), false); return; }
 			if (this.pickingPath && this.selectedNodeId && this.selectedNodeId !== node.id()) {
 				this.showPathTo(node.id());
 				return;
@@ -872,16 +893,14 @@ export class GraphView extends ItemView {
 			else this.savePositions();
 		});
 
-		// Any tap that is not on a node releases the selection. Testing for the
-		// background alone is not enough: a dense graph covers its own canvas
-		// with edges, so most clicks that look like empty space land on an edge
-		// and the user is left with no way back.
+		cy.on('tap', 'edge', (evt: cytoscape.EventObject) => {
+			if (!this.pickingMerge) this.selectEdge((evt.target as cytoscape.EdgeSingular).id());
+		});
+		// Edges now open their own inspector. Empty canvas still releases it.
 		cy.on('tap', (evt: cytoscape.EventObject) => {
 			// evt.target is the core for a background tap and an element
 			// otherwise; cytoscape's types don't express that union
-			const target = evt.target as { isNode?: () => boolean };
-			const onNode = typeof target.isNode === 'function' && target.isNode();
-			if (!onNode) {
+			if (evt.target === cy && !this.pickingMerge) {
 				this.deselect();
 				this.hideTooltip();
 			}
@@ -1395,6 +1414,7 @@ export class GraphView extends ItemView {
 	/** Jump to a node picked from a list, or close a path onto it. */
 	private pick(row: NodeRow, edgeId?: string): void {
 		if (!row.id) return;
+		if (this.pickingMerge) { this.pickMergeTarget(row.id); return; }
 		if (this.pickingPath && this.selectedNodeId && row.id !== this.selectedNodeId) {
 			this.showPathTo(row.id);
 			return;
@@ -1426,6 +1446,7 @@ export class GraphView extends ItemView {
 			}
 		}
 		this.selectedNodeId = id;
+		this.selectedEdgeId = null;
 		this.pickingPath = false;
 		this.path = null;
 		this.applyEmphasis();
@@ -1439,8 +1460,10 @@ export class GraphView extends ItemView {
 	}
 
 	private deselect(): void {
-		if (this.selectedNodeId === null && !this.pickingPath && !this.path) return;
+		if (this.selectedNodeId === null && !this.selectedEdgeId && !this.pickingPath && !this.path) return;
 		this.selectedNodeId = null;
+		this.selectedEdgeId = null;
+		this.pickingMerge = false;
 		this.trail = [];
 		this.explorationTrail.clear();
 		this.explorationQuery = '';
@@ -1453,6 +1476,7 @@ export class GraphView extends ItemView {
 
 	/** Undo the most recent thing that narrows the view. Returns false if there was none. */
 	private releaseOne(): boolean {
+		if (this.pickingMerge) { this.pickingMerge = false; this.renderInspector(); return true; }
 		if (this.pickingPath) {
 			this.pickingPath = false;
 			this.renderInspector();
@@ -1618,16 +1642,15 @@ export class GraphView extends ItemView {
 		const relations: InspectorRelation[] = node.connectedEdges().map(edge => {
 			const { relationship, detail } = edgeData(edge);
 			const out = edge.source().id() === node.id();
-			const original = this.plugin.graphCache.getEdgeById(edge.id());
 			return {
+				mention: nodeData(edge.source()).entityType === 'NOTE' || nodeData(edge.target()).entityType === 'NOTE',
 				edgeId: edge.id(),
 				verb: relationship,
 				direction: out ? 'out' : 'in',
 				other: this.rowFor(out ? edge.target() : edge.source()),
 				detail,
 				evidence: this.edgeEvidence(edge.id()),
-				reviewable: !!original && nodeData(edge.source()).entityType !== 'NOTE' &&
-					noteRelationshipEvidence(original).some(item => !item.correctionId),
+				reviewable: relationshipReviewSources(this.plugin, edge.id()).length > 0,
 			};
 		});
 
@@ -1643,18 +1666,32 @@ export class GraphView extends ItemView {
 						direction: edge.source().id() === this.path!.nodes[i - 1] ? 'out' : 'in',
 						detail: edgeData(edge).detail,
 						evidence: this.edgeEvidence(edge.id()),
+						reviewable: relationshipReviewSources(this.plugin, edge.id()).length > 0,
 					};
 				}
 				return step;
 			});
 		}
 
+		const edge = this.selectedEdgeId ? cy.getElementById(this.selectedEdgeId) : null;
+		const undo = this.plugin.graphCache.getEntityMergeUndo();
+		const correction = this.plugin.graphCache.getLatestRelationshipCorrection();
+		const correctionHere = correction && [correction.original.source, correction.original.target].includes(node.id());
 		this.inspector.show({
+			mergeable: data.entityType !== 'NOTE',
+			pickingMerge: this.pickingMerge,
+			undoMerge: undo && undo.targetId === node.id() ? `Merged “${undo.sourceName}” into “${undo.targetName}”.` : undefined,
+			undoCorrection: correctionHere ? correction.replacement ? `Corrected: ${this.plugin.graphCache.getNodeById(correction.replacement.source)?.properties.name ?? ''} → ${correction.replacement.relationship} → ${this.plugin.graphCache.getNodeById(correction.replacement.target)?.properties.name ?? ''}` : 'Retracted a relationship source.' : undefined,
+			relationship: edge?.nonempty() ? {
+				edgeId: edge.id(), subject: this.rowFor(edge.source()), object: this.rowFor(edge.target()),
+				verb: edgeData(edge).relationship, detail: this.visibleEdgeDetail(edge.id()), evidence: this.edgeEvidence(edge.id()),
+				reviewable: relationshipReviewSources(this.plugin, edge.id()).length > 0,
+			} : undefined,
 			node: this.rowFor(node),
 			description: data.description,
 			degree: data.degree,
 			relations,
-			sourceNotes: data.sourceNotes ?? [],
+			sourceNotes: (data.sourceNotes ?? []).filter(path => this.plugin.querySource.isVisible(path)),
 			trail: this.trail
 				.map(id => cy.getElementById(id))
 				.filter(n => n.nonempty())
@@ -1904,6 +1941,8 @@ export class GraphView extends ItemView {
 	/** Nothing to explore: the graph is empty. */
 	private resetExploration(): void {
 		this.selectedNodeId = null;
+		this.selectedEdgeId = null;
+		this.pickingMerge = false;
 		this.trail = [];
 		this.explorationTrail.clear();
 		this.explorationQuery = '';
@@ -1932,6 +1971,7 @@ export class GraphView extends ItemView {
 			this.focusHops = 0;
 			this.explorationTrail.clear();
 		}
+		if (this.selectedEdgeId && !exists(this.selectedEdgeId)) this.selectedEdgeId = null;
 		this.trail = this.selectedNodeId ? this.trail.filter(exists) : [];
 		this.pickingPath = false;
 		this.path = null;
@@ -1985,7 +2025,98 @@ export class GraphView extends ItemView {
 
 	private edgeEvidence(id: string): { path: string; quote?: string }[] {
 		const edge = this.plugin.graphCache.getEdgeById(id);
-		return edge ? relationshipEvidence(edge, path => ({ path, identifiers: {} })) : [];
+		return edge ? relationshipEvidence(edge, path => ({ path, identifiers: {} })).filter(ref => this.plugin.querySource.isVisible(ref.path)) : [];
+	}
+
+	private visibleEdgeDetail(id: string): string | undefined {
+		const edge = this.plugin.graphCache.getEdgeById(id);
+		if (!edge) return;
+		return edge.noteEvidence?.find(item => this.plugin.querySource.isVisible(item.note))?.detail ??
+			(edge.sourceNote && this.plugin.querySource.isVisible(edge.sourceNote) ? edge.properties.detail : undefined);
+	}
+
+	private selectEdge(id: string): void {
+		const edge = this.cy?.getElementById(id);
+		if (!edge?.nonempty()) return;
+		this.selectedNodeId = edge.source().id();
+		this.selectedEdgeId = id;
+		this.path = null; this.pickingPath = false;
+		this.applyEmphasis();
+		edge.addClass('highlighted').removeClass('faded');
+		this.renderInspector();
+	}
+
+	get hasEntitySelection(): boolean {
+		const node = this.selectedNodeId ? this.plugin.graphCache.getNodeById(this.selectedNodeId) : undefined;
+		return !!node && node.entityType !== 'NOTE';
+	}
+
+	get hasMergeUndoSelection(): boolean {
+		return this.hasEntitySelection && this.plugin.graphCache.getEntityMergeUndo()?.targetId === this.selectedNodeId;
+	}
+
+	startEntityMerge(): void {
+		if (!this.hasEntitySelection) return;
+		this.selectedEdgeId = null; this.pickingMerge = true; this.pickingPath = false; this.path = null;
+		this.renderInspector(); this.graphContainer?.focus({ preventScroll: true });
+		if (this.cy) this.frame(this.cy.elements(':visible'), 24);
+	}
+
+	private searchMergeTarget(): void {
+		const source = this.selectedNodeId && this.plugin.graphCache.getNodeById(this.selectedNodeId);
+		if (source) new EntityMergeModal(this.plugin, source, undefined, () => this.startEntityMerge()).open();
+	}
+
+	private pickMergeTarget(id: string): void {
+		const source = this.selectedNodeId && this.plugin.graphCache.getNodeById(this.selectedNodeId);
+		const target = this.plugin.graphCache.getNodeById(id);
+		if (!source || !target || target.id === source.id || target.entityType === 'NOTE') return;
+		this.pickingMerge = false; this.renderInspector();
+		new EntityMergeModal(this.plugin, source, target, () => this.startEntityMerge()).open();
+	}
+
+	reviewSelectedRelationships(): void {
+		if (!this.selectedNodeId) return;
+		new EntityRelationshipPicker(this.plugin, this.selectedNodeId).open();
+	}
+
+	async refreshRelationships(correction?: RelationshipCorrection): Promise<void> {
+		const viewport = this.cy ? { zoom: this.cy.zoom(), pan: this.cy.pan() } : undefined;
+		if (correction && this.selectedEdgeId === relationshipId(correction.original)) this.selectedEdgeId = correction.replacement ? relationshipId(correction.replacement) : null;
+		await this.renderGraph();
+		if (viewport) this.cy?.viewport(viewport);
+	}
+
+	async refreshAfterMerge(from: string, to: string): Promise<void> {
+		this.stopLive(); this.scheduleSavePositions.cancel();
+		if (this.selectedNodeId === from) this.selectedNodeId = to;
+		this.selectedEdgeId = null; this.pickingMerge = false;
+		await this.positionStore.reload();
+		await this.renderGraph();
+	}
+
+	freezeMergeLayout(): void {
+		++this.layoutToken;
+		this.stopLive(); this.scheduleSavePositions.cancel();
+	}
+
+	async persistMergeLayout(): Promise<void> {
+		if (this.cy) this.positionStore.update(this.cy.nodes().map(node => [node.id(), node.position()] as [string, Point]));
+		await this.positionStore.save(new Set(this.plugin.graphCache.getAllNodes().map(node => node.id)));
+	}
+
+	private async openInMain(): Promise<void> {
+		if (this.leaf.getRoot() === this.app.workspace.rootSplit) return;
+		const leaf = this.app.workspace.getLeaf('tab');
+		await leaf.setViewState({ type: GRAPH_VIEW_TYPE, active: true });
+		if (leaf.view instanceof GraphView) {
+			leaf.view.selectedNodeId = this.selectedNodeId;
+			leaf.view.selectedEdgeId = this.selectedEdgeId;
+			leaf.view.path = this.path;
+			leaf.view.applyEmphasis(); leaf.view.renderInspector();
+			leaf.view.fitToFocus();
+		}
+		await this.app.workspace.revealLeaf(leaf);
 	}
 
 	onClose(): Promise<void> {

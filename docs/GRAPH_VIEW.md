@@ -2,7 +2,8 @@
 
 Open it with **Open graph view** (command or ribbon menu). It opens in the right
 sidebar, or in a main tab if **Open graph in main window** is on
-([settings](SETTINGS.md#view)).
+([settings](SETTINGS.md#view)). The **Open graph in a main tab** icon beside
+search opens the current selection in a main tab without changing that setting.
 
 The graph view is meant for working with your notes, not just looking at a
 picture of them. Extraction gives you a first map of the concepts and
@@ -61,13 +62,49 @@ matches rather than ranked below them. How it is chosen is described in
 Click a node to open the inspector:
 
 - its type, number of connections and description;
+- entity-to-entity **relationships** first, then collapsed **Note mentions**;
 - every **relationship**, grouped by verb (`→ uses`, `← cites`, …). Each one is
   a link to the node at its other end;
 - the notes it was **found in**, each one a link that opens the note.
 
 The **trail** at the top records the route you took from node to node. Click a
 step to go back to it. In a narrow pane the inspector sits at the bottom and
-can be collapsed with its chevron.
+can use up to 65% of the pane and can be collapsed with its chevron. Long
+descriptions start collapsed so relationship actions stay close to the top.
+
+
+## Review and merge without a provider
+
+Select an entity and choose the compact **Review** button in a relationship row.
+The action is also on every eligible path step. Clicking a canvas edge opens
+that relationship, both endpoints and its supporting sources in the inspector.
+**Review relationships of selected entity** is the command-palette entry.
+
+The review modal finds and highlights a likely supporting passage locally using
+names, aliases and the relationship detail. Converted PDF notes retain their
+**Page n** heading and **Open PDF page** link. **Open note at passage** selects
+and scrolls to the original text. A source selector and remaining count help
+review relationships supported by several notes. Edit the verb, reverse direction
+or retract that source; the inspector updates and offers **Undo correction**.
+No model is required. See [Relationship review](RELATIONSHIP_REVIEW.md).
+
+Choose **Merge into…** on an entity to enter target-pick mode. Click another
+entity, or choose **Search merge target…** to search names and aliases. Search
+results show aliases, type and relationship count; empty search offers possible
+duplicates from name spelling alone. **Esc** cancels pick mode.
+
+Compare the names, types, descriptions, aliases, relation counts and clickable
+source notes before **Confirm merge**. **Swap survivor** reverses which name
+survives. Different types trigger a warning. The preview counts moving and
+combining relations. Self-loops are retained with their evidence.
+
+**Undo merge** appears beside the result in the survivor's inspector. It is
+also a command when the survivor is selected and remains available after
+restarting Obsidian. Undo restores
+entity-note bytes as well as graph records and refuses to overwrite later
+changes to those records or notes. See [merge semantics](DATA_MODEL.md#manual-entity-merges).
+The supplemental commands are **Review relationships of selected entity**,
+**Merge selected entity into…**, and **Undo last merge**.
 
 ## Narrowing and connecting
 
@@ -86,7 +123,7 @@ From the inspector:
   suggestions for the **Required concept** field. See [Literature search](LITERATURE_SEARCH.md).
 
 Relationships with recorded evidence have **Supporting sources** controls.
-Open the note to check an ordinary extraction's passage, or inspect a stored
+Choose **Review** to locate an ordinary extraction's passage, or inspect a stored
 imported quote. A relationship detail is not automatically a verbatim quote.
 
 ## Display and forces

@@ -107,7 +107,7 @@ export function mergeExtractionIntoCache(
 		const normalizedName = normalizeName(rawNode.properties.name);
 
 		// First check if a node with the same name already exists (regardless of entity type)
-		const existingByName = cache.getNodeByName(normalizedName);
+		const existingByName = cache.getNodeByNameOrAlias(normalizedName);
 
 		// Use existing node's ID if found, otherwise generate new ID
 		const nodeId = existingByName
