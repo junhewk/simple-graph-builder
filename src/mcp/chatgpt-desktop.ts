@@ -10,9 +10,9 @@
  * Desktop extension, it holds nothing secret: only the bridge and the socket
  * path.
  *
- * ChatGPT Desktop runs local plugins only in conversations that run on this
- * computer (Work and Codex). Regular Chat runs on OpenAI's servers, which
- * cannot reach the socket.
+ * The desktop app merged Chat and Work, so there is no mode to choose: checked
+ * on 26.1218.51550, an ordinary new conversation starts this bridge over stdio
+ * and reaches the vault from its first message.
  *
  * The launcher looks for the Node.js that ChatGPT Desktop ships, the same way
  * ChatGPT's own bundled plugins do, so the user installs nothing else. The

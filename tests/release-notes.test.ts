@@ -90,6 +90,7 @@ async function main() {
 	assert.deepEqual(releaseNotesToShow(real, '0.12.3', '0.12.3'), []);
 	assert.deepEqual(releaseNotesToShow(real, '0.12.3', '0.12.4').map(s => s.version), ['0.12.4'], 'live refresh fixes are announced once');
 	assert.deepEqual(releaseNotesToShow(real, '0.12.4', '0.12.4'), []);
+	assert.deepEqual(releaseNotesToShow(real, '0.12.4', '0.13.0').map(s => s.version), ['0.13.0'], 'dreaming is announced');
 
 	// Startup: a fresh install records its version and shows nothing; an
 	// update shows the window once; the setting turns it off.

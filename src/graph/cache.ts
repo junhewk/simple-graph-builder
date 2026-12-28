@@ -1,5 +1,6 @@
+import { synthesisOf } from './synthesis';
 import { Notice } from 'obsidian';
-import { GraphData, OntologyNode, OntologyEdge, GRAPH_SCHEMA_VERSION, NOTE_ID_PREFIX, isLegacyGraphData, isLegacyWikilinkEdge, isNoteLayerEdge, isNoteNode, noteNodeIds, ResolutionCache, EmbeddingIndex, labelToEntityType, normalizeKey, normalizeUnicode } from '../types';
+import { GraphData, HashData, OntologyNode, OntologyEdge, GRAPH_SCHEMA_VERSION, NOTE_ID_PREFIX, isLegacyGraphData, isLegacyWikilinkEdge, isNoteLayerEdge, isNoteNode, noteNodeIds, ResolutionCache, EmbeddingIndex, labelToEntityType, normalizeKey, normalizeUnicode } from '../types';
 import { DEFAULT_EMBEDDING_DIMENSIONS, getEmbeddingDimensions } from '../settings';
 import { readData, updateData } from '../data-store';
 import { loadEmbeddingsBinary, saveEmbeddingsBinary, cosineSimilarity } from '../extraction/llm-client';
@@ -8,8 +9,10 @@ import type { ImportManifest } from '../import/types';
 import { edgeMedLit, nodeMedLit } from '../import/node-props';
 import { mergeRelationshipEvidence } from './relationship-evidence';
 import { updateNoteHash } from './hashes';
-import type { RelationshipCorrection, RelationshipReviewState } from '../types';
+import { newGraphStamp, writeBackup } from './backup';
+import type { PluginData, RelationshipCorrection, RelationshipReviewState } from '../types';
 import type { EntityMergeUndo } from './entity-merge';
+import { describeJournal, renameInJournal, type DreamJournal, type DreamState } from './dream-journal';
 
 const SAVE_DEBOUNCE_MS = 1000;
 
@@ -75,6 +78,9 @@ function mergeNodeInto(survivor: OntologyNode, duplicate: OntologyNode): void {
  * GraphCache provides O(1) lookups via Maps and debounced persistence.
  * Updated for ontology model (v2) with flexible node labels and fixed relationship types.
  */
+/** Two, so that a save never writes over the one in use. */
+const JOURNAL_FILES = ['dreaming-a.json', 'dreaming-b.json'];
+
 export class GraphCache {
 	private plugin: SimpleGraphBuilderPlugin;
 	private loaded = false;
@@ -87,6 +93,13 @@ export class GraphCache {
 	private relationshipCorrections = new Map<string, RelationshipCorrection[]>();
 	private relationshipReview: RelationshipReviewState = {};
 	private entityMergeUndo?: EntityMergeUndo;
+	private dreamState: DreamState = { version: 1 };
+	/** Counts changes to the journal, and those its file holds. */
+	private journalChanges = 0;
+	private journalSaved = 0;
+	/** The file data.json names, and one written but not named yet. */
+	private journalFile?: string;
+	private flushing: Promise<unknown> = Promise.resolve();
 	private version = GRAPH_SCHEMA_VERSION;
 	private prunedLegacyEdgeCount = 0;
 	private mergedDuplicateCount = 0;
@@ -126,6 +139,9 @@ export class GraphCache {
 	private imports: Record<string, ImportManifest> = {};
 	private importsDirty = false;
 
+	/** `graph.stamp` of the data.json this cache was loaded from or last wrote. */
+	private stamp?: string;
+
 	constructor(plugin: SimpleGraphBuilderPlugin) {
 		this.plugin = plugin;
 	}
@@ -139,7 +155,11 @@ export class GraphCache {
 
 		const data = await readData(this.plugin);
 		this.entityMergeUndo = data?.entityMergeUndo?.version === 1 ? data.entityMergeUndo : undefined;
+		this.dreamState = data?.dreaming?.version === 1 ? data.dreaming : { version: 1 };
+		this.journalFile = this.dreamState.undo?.file;
+		this.journalSaved = this.journalChanges;
 		const graph = data?.graph;
+		this.stamp = graph?.stamp;
 
 		if (graph) {
 			// Check for legacy v1 data
@@ -915,6 +935,13 @@ export class GraphCache {
 				node.properties.entityNotePath = to;
 				nodes++;
 			}
+			const synthesis = synthesisOf(node);
+			if (synthesis && from in synthesis.notes) {
+				synthesis.notes[to] = synthesis.notes[from];
+				delete synthesis.notes[from];
+				for (const { sources } of synthesis.claims) for (const source of sources) if (source.note === from) source.note = to;
+				nodes++;
+			}
 			// An imported entity's wiki page moves with the file, like an entity note.
 			for (const provenance of Object.values(nodeMedLit(node))) {
 				if (!Array.isArray(provenance.pages)) continue;
@@ -953,6 +980,12 @@ export class GraphCache {
 			}
 			this.indexEdge(edge);
 			edges++;
+		}
+		const { undo } = this.dreamState;
+		if (undo) {
+			// Followed when the journal is next used: a moved folder renames many notes at once.
+			this.dreamState = { ...this.dreamState, undo: { ...undo, renames: [...(undo.renames ?? []), [from, to]] } };
+			this.markDirty();
 		}
 		const corrections = this.getRelationshipCorrections(from);
 		if (corrections.length) {
@@ -1029,6 +1062,66 @@ export class GraphCache {
 
 	getAllRelationshipCorrections(): RelationshipCorrection[] {
 		return [...this.relationshipCorrections.values()].flat();
+	}
+
+	getDreamState(): Readonly<DreamState> {
+		const { journal, undo } = this.dreamState;
+		if (journal && undo?.renames?.length) {
+			this.dreamState = { ...this.dreamState, journal: renameInJournal(journal, undo.renames), undo: { ...undo, renames: undefined } };
+			this.journalChanges++;
+			this.markDirty();
+		}
+		return this.dreamState;
+	}
+
+	/** Saved in one step with the graph, so what dreaming did and the record of it never part. */
+	setDreamState(state: DreamState, journalChanged = state.journal !== this.dreamState.journal): void {
+		this.dreamState = { ...state, undo: state.journal ? { ...state.undo, ...describeJournal(state.journal) } : state.undo };
+		if (journalChanged) this.journalChanges++;
+		this.markDirty();
+	}
+
+	/** Read the journal, if there is one. Call before recording or undoing. Throws when its file is not here. */
+	async loadDreamJournal(): Promise<void> {
+		const { undo, journal } = this.dreamState;
+		if (!undo || journal) return;
+		const adapter = this.plugin.app.vault.adapter;
+		let found: { token?: string; journal?: DreamJournal } = {};
+		try {
+			if (undo.file && await adapter.exists(this.besideData(undo.file))) {
+				found = JSON.parse(await adapter.read(this.besideData(undo.file))) as typeof found;
+			}
+		} catch (error) {
+			console.error('Simple Graph Builder: could not read the record of dreaming', error);
+		}
+		// Loaded, saved or replaced by another call meanwhile.
+		if (this.dreamState.journal || this.dreamState.undo?.token !== undo.token) return this.loadDreamJournal();
+		if (!found.journal || found.token !== undo.token) {
+			throw new Error('The record of what dreaming changed is not on this computer. Undo it on the computer that did the dreaming, or restore a graph copy.');
+		}
+		this.dreamState = { ...this.dreamState, journal: found.journal };
+	}
+
+	private besideData(file: string): string {
+		return `${this.plugin.manifest.dir ?? `${this.plugin.app.vault.configDir}/plugins/${this.plugin.manifest.id}`}/${file}`;
+	}
+
+	/** Write the journal to a file data.json does not name yet. */
+	private async writeJournal(): Promise<{ changes: number; file: string; token: string } | undefined> {
+		const { journal } = this.getDreamState();
+		if (!journal || this.journalChanges === this.journalSaved) return;
+		const changes = this.journalChanges, token = newGraphStamp();
+		const file = this.journalFile === JOURNAL_FILES[0] ? JOURNAL_FILES[1] : JOURNAL_FILES[0];
+		await this.plugin.app.vault.adapter.write(this.besideData(file), JSON.stringify({ token, journal }));
+		return { changes, file, token };
+	}
+
+	/** Remove journal files data.json does not name. */
+	async tidyJournalFiles(): Promise<void> {
+		const adapter = this.plugin.app.vault.adapter;
+		for (const file of JOURNAL_FILES) {
+			if (file !== this.journalFile && await adapter.exists(this.besideData(file))) await adapter.remove(this.besideData(file));
+		}
 	}
 
 	getEntityMergeUndo(): EntityMergeUndo | undefined { return this.entityMergeUndo; }
@@ -1403,19 +1496,51 @@ export class GraphCache {
 		this.scheduleSave();
 	}
 
+	/** Forget everything in memory and load data.json again. */
+	async reload(): Promise<void> {
+		if (this.saveTimeout) window.clearTimeout(this.saveTimeout);
+		this.saveTimeout = null;
+		this.dirty = this.resolutionCacheDirty = this.importsDirty = this.embeddingsDirty = this.embeddingsLoaded = false;
+		this.relationshipCorrections.clear();
+		this.relationshipReview = {};
+		this.resolutionCache.clear();
+		this.embeddings.clear();
+		this.loaded = false;
+		await this.ensureLoaded();
+	}
+
+	/**
+	 * Another device's save arrived. Take it, unless there are unsaved changes
+	 * here: the next flush settles that. Returns whether the graph was reloaded.
+	 */
+	async reloadIfReplaced(): Promise<boolean> {
+		if (!this.loaded || this.dirty || this.importsDirty) return false;
+		const graph = (await readData(this.plugin))?.graph;
+		if (!graph?.nodes?.length || graph.stamp === this.stamp || this.dirty || this.importsDirty) return false;
+		await this.reload();
+		return true;
+	}
+
 	private scheduleSave(): void {
 		if (this.saveTimeout) {
 			window.clearTimeout(this.saveTimeout);
 		}
 		this.saveTimeout = window.setTimeout(() => {
-			void this.flush();
+			this.flush().catch(error => console.error('Simple Graph Builder: could not save the graph', error));
 		}, SAVE_DEBOUNCE_MS);
 	}
 
 	/**
-	 * Immediately persist changes to disk.
+	 * Immediately persist changes to disk. `hashes` changes the analysis records in the same write.
 	 */
-	async flush(analysis?: { file: { path: string }; hash: string }): Promise<void> {
+	flush(analysis?: { file: { path: string }; hash: string; at?: number }, hashes?: (data: HashData) => void): Promise<void> {
+		const run = () => this.flushNow(analysis, hashes);
+		const next = this.flushing.then(run, run);
+		this.flushing = next.catch(() => undefined);
+		return next;
+	}
+
+	private async flushNow(analysis?: { file: { path: string }; hash: string; at?: number }, hashes?: (data: HashData) => void): Promise<void> {
 		if (this.saveTimeout && (!analysis || !this.embeddingsDirty)) {
 			window.clearTimeout(this.saveTimeout);
 			this.saveTimeout = null;
@@ -1435,22 +1560,32 @@ export class GraphCache {
 		// The in-memory graph is read at that moment too, so changes made while
 		// the write waited go with it, and the dirty flags clear right then.
 		const taken = { graph: false, resolutionCache: false, imports: false };
-		try {
-			await updateData(this.plugin, data => {
+		let lost: PluginData | undefined;
+		let stamp: string | undefined;
+		let written = await this.writeJournal();
+		let again = false;
+		const named = this.journalFile;
+		const save = () => updateData(this.plugin, data => {
+				again = false;
+				// Saved by another device, or an older version there, since this
+				// graph was loaded. Writing this one would undo that device's work.
+				if (this.dirty && data.graph?.nodes?.length && data.graph.stamp !== this.stamp) {
+					lost = { ...data, graph: this.graphForDisk(), entityMergeUndo: this.entityMergeUndo };
+					return false;
+				}
+				// The journal moved on while its file was being written.
+				if (this.dreamState.journal && this.journalChanges !== (written?.changes ?? this.journalSaved)) {
+					again = true;
+					return false;
+				}
+				if (written) {
+					this.dreamState = { ...this.dreamState, undo: { ...describeJournal(this.dreamState.journal!), file: written.file, token: written.token } };
+				}
 				if (this.dirty) {
-					// The note layer stays in memory but never reaches disk: it is derived
-					// from sourceNotes and Obsidian's link index, and rebuilt on load.
-					const noteIds = noteNodeIds(this.nodes);
-					data.graph = {
-						nodes: this.nodes.filter(n => !isNoteNode(n)),
-						edges: this.edges.filter(e => !isNoteLayerEdge(e, noteIds)),
-						version: this.version,
-						relationshipCorrections: this.relationshipCorrections.size
-							? [...this.relationshipCorrections.values()].flat() : undefined,
-						relationshipReview: this.relationshipReview.cursor || this.relationshipReview.flags?.length || this.relationshipReview.lastBackgroundRequestAt
-							? this.relationshipReview : undefined,
-					};
+					data.graph = this.graphForDisk();
+					stamp = data.graph.stamp = newGraphStamp();
 					data.entityMergeUndo = this.entityMergeUndo;
+					data.dreaming = { ...this.dreamState, journal: undefined };
 					taken.graph = true;
 				}
 
@@ -1476,13 +1611,20 @@ export class GraphCache {
 
 				if (analysis) {
 					if (!data.hashes?.hashes) data.hashes = { hashes: [] };
-					updateNoteHash(data.hashes, analysis.file.path, analysis.hash);
+					updateNoteHash(data.hashes, analysis.file.path, analysis.hash, analysis.at);
 				}
+				if (hashes && data.hashes?.hashes) hashes(data.hashes);
 				if (!taken.graph && !taken.resolutionCache && !taken.imports && !this.embeddingIndex && !analysis) return false;
 				this.dirty = false;
 				this.resolutionCacheDirty = false;
 				this.importsDirty = false;
 			});
+		try {
+			await save();
+			while (again) {
+				written = await this.writeJournal();
+				await save();
+			}
 		} catch (error) {
 			// Not saved: keep what this write took marked for the next one.
 			if (taken.graph) this.dirty = true;
@@ -1490,6 +1632,34 @@ export class GraphCache {
 			if (taken.imports) this.importsDirty = true;
 			throw error;
 		}
+		if (taken.graph) {
+			this.stamp = stamp;
+			if (written) this.journalSaved = written.changes;
+			this.journalFile = this.dreamState.undo ? written?.file ?? this.journalFile : undefined;
+			if (named !== this.journalFile) await this.tidyJournalFiles();
+		}
+		if (lost) {
+			const { graph, hashes, resolutionCache, entityMergeUndo, imports } = lost;
+			await writeBackup(this.plugin, 'other-device', { graph, hashes, resolutionCache, entityMergeUndo, imports });
+			await this.reload();
+			this.plugin.graphReloaded(true);
+			throw new Error('Another device changed the graph, so this change was not saved. The other device\'s graph is loaded now. Try again.');
+		}
+	}
+
+	private graphForDisk(): GraphData {
+		// The note layer stays in memory but never reaches disk: it is derived
+		// from sourceNotes and Obsidian's link index, and rebuilt on load.
+		const noteIds = noteNodeIds(this.nodes);
+		return {
+			nodes: this.nodes.filter(n => !isNoteNode(n)),
+			edges: this.edges.filter(e => !isNoteLayerEdge(e, noteIds)),
+			version: this.version,
+			relationshipCorrections: this.relationshipCorrections.size
+				? [...this.relationshipCorrections.values()].flat() : undefined,
+			relationshipReview: this.relationshipReview.cursor || this.relationshipReview.flags?.length || this.relationshipReview.lastBackgroundRequestAt
+				? this.relationshipReview : undefined,
+		};
 	}
 
 	/**
@@ -1500,6 +1670,7 @@ export class GraphCache {
 		this.edges = [];
 		this.relationshipCorrections.clear();
 		this.entityMergeUndo = undefined;
+		this.dreamState = { version: 1 };
 		this.relationshipReview = { lastBackgroundRequestAt: this.relationshipReview.lastBackgroundRequestAt };
 		this.resolutionCache.clear();
 		this.embeddings.clear();

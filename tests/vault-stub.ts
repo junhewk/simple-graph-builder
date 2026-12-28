@@ -167,6 +167,7 @@ export class FakeVault {
 			return data;
 		},
 		remove: async (path: string) => { this.adapterFiles.delete(path); },
+		list: async (path: string) => ({ files: [...this.adapterFiles.keys()].filter(k => k.startsWith(`${path}/`)), folders: [] as string[] }),
 	};
 
 	async process(file: TFile, fn: (data: string) => string): Promise<string> {
@@ -192,7 +193,10 @@ export function fakeSyncPlugin(settings: Partial<Settings> = {}, initialData?: R
 
 	const plugin = {
 		graphChanges: new GraphChanges(),
+		manifest: { id: 'simple-graph-builder', dir: '.obsidian/plugins/simple-graph-builder' },
 		graphChanged() { this.graphChanges.emit(); },
+		reloads: [] as boolean[],
+		graphReloaded(conflict = false) { this.reloads.push(conflict); },
 		settings: { ...DEFAULT_SETTINGS, enableEntityNotes: true, enableRelatedWriteback: true, ...settings },
 		writeGuard: new WriteGuard(),
 		loadData: async () => (stored ? JSON.parse(JSON.stringify(stored)) : null),

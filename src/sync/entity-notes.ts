@@ -17,6 +17,7 @@ import type SimpleGraphBuilderPlugin from '../main';
 import { OntologyNode, Settings, isNoteNode, normalizeKey } from '../types';
 import { fileNameCandidates, entityNotePath, normalizeFolder } from './filenames';
 import { MANAGED_START, MANAGED_END, RenderedRelationship, renderManagedBlock, replaceManagedBlock } from './render';
+import { stripFrontmatter } from './note-content';
 import { isImportOnly, medLitPage } from '../import/node-props';
 
 /** Frontmatter key holding the node id. Authoritative: filenames are lossy. */
@@ -348,14 +349,23 @@ async function writeEntityNote(
  * Move an entity's note to the trash, once its entity is gone from the graph.
  *
  * Refuses anything that is not demonstrably the plugin's own note, so a user
- * file that happens to sit at the remembered path is never deleted.
+ * file that happens to sit at the remembered path is never deleted. With
+ * `keepEdited`, neither is a note the user has written in or added properties
+ * to; it stays where it is and is picked up again if the entity returns.
  */
 export async function deleteEntityNote(
 	plugin: SimpleGraphBuilderPlugin,
-	node: OntologyNode
+	node: OntologyNode,
+	options: { keepEdited?: boolean } = {}
 ): Promise<boolean> {
 	const file = getEntityNoteFile(plugin, node);
 	if (!file) return false;
+	if (options.keepEdited) {
+		const owned = new Set([ID_KEY, TYPE_KEY, ALIASES_KEY, 'position']);
+		if (Object.keys(frontmatterOf(plugin, file) ?? {}).some(key => !owned.has(key))) return false;
+		const body = stripFrontmatter(await plugin.app.vault.read(file)).body;
+		if (replaceManagedBlock(body, '').trim() !== `${MANAGED_START}\n\n${MANAGED_END}`) return false;
+	}
 
 	await plugin.writeGuard.guard(file.path, () => plugin.app.fileManager.trashFile(file));
 	return true;

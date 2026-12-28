@@ -2,12 +2,13 @@ import { Notice, MarkdownView, TFile } from 'obsidian';
 import SimpleGraphBuilderPlugin from '../main';
 import type { OntologyExtractionResult, ResolutionStats, Settings } from '../types';
 import { loadHashes, updateHashes, computeNoteHashes, computeHash, hasNoteChangedByHashes, upgradeLegacyHash, updateNoteHash, removeNoteHash, clearHashes, getNoteHash } from '../graph/hashes';
-import { mergeExtractionIntoCache, mergeExtractionIntoCacheWithResolution, mergeNoteLayerIntoCache, removeNoteFromCache } from '../graph/merge';
+import { mergeExtractionIntoCache, mergeExtractionIntoCacheWithResolution, mergeNoteLayerIntoCache, removeNoteFromCache, commonRelationshipVerbs } from '../graph/merge';
 import { stripFrontmatter } from '../sync/note-content';
-import { syncNoteWriteback, deleteEntityNote, clearRelatedProperty } from '../sync';
+import { nodesTouchedBy, syncNoteWriteback, deleteEntityNote, clearRelatedProperty } from '../sync';
 import { getAnalysisEligibility, reportAnalysisUnavailable } from '../analysis/exclusions';
 import { truncateContent } from '../extraction/prompts';
 import { extractOntologyChunked, settingsToExtractionOptions, ExtractionError } from '../extraction/llm-client';
+import { ConfirmModal } from '../ui/confirm-modal';
 import { getExtractionConfigError } from '../extraction/providers/models';
 import { reviewNextRelationships } from '../analysis/relationship-review';
 import type { RelationshipReview } from '../analysis/relationship-review';
@@ -17,6 +18,20 @@ const vaultAnalysisState = {
 	isRunning: false,
 	isCancelled: false,
 };
+
+/** Without a provider, analysis is still possible in a connected AI app: offer the request to paste there. */
+function offerAgentRequest(plugin: SimpleGraphBuilderPlugin, configError: string, request: string): void {
+	if (!plugin.mcp?.supported) {
+		new Notice(configError);
+	} else if (!plugin.settings.mcpEnabled || !plugin.settings.mcpGraphWrites) {
+		new Notice('Connect an AI app such as ChatGPT Desktop or Claude Desktop under Settings → Simple Graph Builder → AI apps and let agents add to the graph, or add an API key there.', 10000);
+	} else {
+		new ConfirmModal(plugin.app, 'Obsidian has no API key to analyze with, but your connected AI app can do it. Copy a request to paste there?', async () => {
+			await navigator.clipboard.writeText(request);
+			new Notice('Request copied. Paste it in your AI app.');
+		}).open();
+	}
+}
 
 export async function analyzeCurrentNote(plugin: SimpleGraphBuilderPlugin): Promise<void> {
 	const activeView = plugin.app.workspace.getActiveViewOfType(MarkdownView);
@@ -61,7 +76,7 @@ export async function analyzeCurrentNote(plugin: SimpleGraphBuilderPlugin): Prom
 	// Check API configuration
 	const configError = getExtractionConfigError(plugin.settings);
 	if (configError) {
-		new Notice(configError);
+		offerAgentRequest(plugin, configError, `Analyze the note "${file.path}" in my Obsidian vault "${plugin.app.vault.getName()}" and add it to the graph.`);
 		return;
 	}
 
@@ -76,7 +91,7 @@ export async function analyzeCurrentNote(plugin: SimpleGraphBuilderPlugin): Prom
 		const truncatedContent = truncateContent(body);
 		const options = settingsToExtractionOptions(plugin.settings);
 		const mode = plugin.settings.extractionMode || 'standard';
-		const { result, chunkCount } = await extractOntologyChunked(options, truncatedContent, existingNodeNames, mode);
+		const { result, chunkCount } = await extractOntologyChunked(options, truncatedContent, existingNodeNames, mode, commonRelationshipVerbs(plugin.graphCache));
 
 		// Hide loading notice
 		loadingNotice.hide();
@@ -174,6 +189,7 @@ export async function applyExtraction(
 			throw new Error('The note changed during analysis. Analyze it again to use the latest text.');
 		}
 	};
+	const before = settings.enableEntityNotes ? nodesTouchedBy(plugin, path) : [];
 	let nodesAdded: number;
 	let nodesMerged = 0;
 	let relationshipsAdded: number;
@@ -202,7 +218,7 @@ export async function applyExtraction(
 	// Mirror the result into the vault as real links, when enabled. Ordering
 	// against the hash update does not matter: hashes cover the body only, so
 	// the frontmatter this writes is invisible to change detection.
-	await syncNoteWriteback(plugin, file);
+	await syncNoteWriteback(plugin, file, before);
 
 	return { nodesAdded, nodesMerged, relationshipsAdded, linksAdded, resolutionStats };
 }
@@ -320,7 +336,7 @@ export async function analyzeFile(
 		const truncatedContent = truncateContent(body);
 		const extractionOptions = settingsToExtractionOptions(plugin.settings);
 		const mode = plugin.settings.extractionMode || 'standard';
-		const { result } = await extractOntologyChunked(extractionOptions, truncatedContent, existingNodeNames, mode);
+		const { result } = await extractOntologyChunked(extractionOptions, truncatedContent, existingNodeNames, mode, commonRelationshipVerbs(plugin.graphCache));
 
 		const { nodesAdded, nodesMerged, relationshipsAdded } = await applyExtraction(plugin, file, content, result, { replace: truncatedContent === body });
 
@@ -352,6 +368,8 @@ export function cancelVaultAnalysis(): void {
 export interface VaultAnalysisPlan {
 	/** Eligible notes that are new or changed since their last analysis. */
 	files: TFile[];
+	/** Eligible notes whose text has not changed since. */
+	unchangedFiles: TFile[];
 	newNotes: number;
 	changedNotes: number;
 	unchanged: number;
@@ -369,11 +387,11 @@ export interface VaultAnalysisPlan {
  * result is an estimate: each note is checked again when its turn comes.
  */
 export async function planVaultAnalysis(plugin: SimpleGraphBuilderPlugin): Promise<VaultAnalysisPlan> {
-	const plan: VaultAnalysisPlan = { files: [], newNotes: 0, changedNotes: 0, unchanged: 0, tooShort: 0, excluded: 0 };
+	const plan: VaultAnalysisPlan = { files: [], unchangedFiles: [], newNotes: 0, changedNotes: 0, unchanged: 0, tooShort: 0, excluded: 0 };
 	const hashes = await loadHashes(plugin);
 	for (const file of plugin.app.vault.getMarkdownFiles()) {
 		const eligibility = getAnalysisEligibility(plugin, file);
-		if (eligibility.status === 'unavailable') return { ...plan, files: [], unavailable: eligibility.reason };
+		if (eligibility.status === 'unavailable') return { ...plan, files: [], unchangedFiles: [], unavailable: eligibility.reason };
 		if (eligibility.status === 'excluded') {
 			plan.excluded++;
 			continue;
@@ -386,6 +404,7 @@ export async function planVaultAnalysis(plugin: SimpleGraphBuilderPlugin): Promi
 		const isNew = !getNoteHash(hashes, file.path);
 		if (!isNew && !hasNoteChangedByHashes(hashes, file.path, computeNoteHashes(content))) {
 			plan.unchanged++;
+			plan.unchangedFiles.push(file);
 			continue;
 		}
 		if (isNew) plan.newNotes++;
@@ -446,7 +465,7 @@ export async function analyzeEntireVault(
 
 		const configError = getExtractionConfigError(plugin.settings);
 		if (configError) {
-			new Notice(configError);
+			offerAgentRequest(plugin, configError, `Analyze every new and changed note in my Obsidian vault "${plugin.app.vault.getName()}" and add them to the graph. Continue until none are left.`);
 			return totals;
 		}
 

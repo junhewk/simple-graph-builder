@@ -142,7 +142,8 @@ const KNOWN_CRCS: Record<string, number> = { '': 0, a: 0xe8b7be43, 'The quick br
 	await server.start();
 	const replies = await new Promise<any[]>((resolve, reject) => {
 		// The env Claude Desktop would pass: what the manifest says, nothing inherited.
-		const child = spawn(process.execPath, [serverPath], { env: { SGB_MCP_SOCKET: socketPath }, stdio: ['pipe', 'pipe', 'inherit'] });
+		// HOME keeps the bridge's memory of its last answers out of the real home folder.
+		const child = spawn(process.execPath, [serverPath], { env: { SGB_MCP_SOCKET: socketPath, HOME: dir, USERPROFILE: dir }, stdio: ['pipe', 'pipe', 'inherit'] });
 		let out = '';
 		child.stdout.setEncoding('utf8');
 		child.stdout.on('data', d => { out += d; });

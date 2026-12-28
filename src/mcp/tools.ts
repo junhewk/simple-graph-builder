@@ -9,6 +9,8 @@
  * find notes waiting for analysis, read one with the extraction rules, and
  * submit what it extracted.
  */
+import { EXTRACT_SCHEMA } from '../dreaming/questions';
+import { CLAIM_KINDS, MAX_CLAIMS } from '../graph/synthesis';
 import type { QueryEngine } from '../query/engine';
 import type { NotFound } from '../query/types';
 import { EXTRACTION_ENTITY_TYPES } from '../types';
@@ -18,6 +20,9 @@ import type { ToolDefinition, ToolRegistry, ToolResult } from './protocol';
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 /** Adds data without overwriting or removing it. */
 const ADDITIVE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
+/** Replaces or merges extracted data. Notes themselves are never changed. */
+const REPLACING = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
 const ENTITY_TYPES_PARAM = {
 	type: 'array',
@@ -133,6 +138,43 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
 	},
 ];
 
+const EXTRACTION_INPUT = {
+	type: 'object',
+	properties: {
+		note: { type: 'string', description: 'The note, as get_extraction_task returned it.' },
+		hash: { type: 'string', description: 'The hash get_extraction_task returned.' },
+		entities: {
+			type: 'array',
+			items: {
+				type: 'object',
+				properties: {
+					name: { type: 'string', description: 'Canonical name, 1-4 words.' },
+					entity_type: { type: 'string', enum: [...EXTRACTION_ENTITY_TYPES] },
+					description: { type: 'string', description: 'One short sentence, or empty.' },
+				},
+				required: ['name', 'entity_type'],
+				additionalProperties: false,
+			},
+		},
+		relationships: {
+			type: 'array',
+			items: {
+				type: 'object',
+				properties: {
+					source: { type: 'string', description: 'Name of an entity in this submission.' },
+					target: { type: 'string', description: 'Name of an entity in this submission.' },
+					relationship: { type: 'string', description: 'Short active verb of 1-3 words, e.g. "develops". Not a clause.' },
+					description: { type: 'string', description: 'Brief context, or empty.' },
+				},
+				required: ['source', 'target', 'relationship'],
+				additionalProperties: false,
+			},
+		},
+	},
+	required: ['note', 'hash', 'entities', 'relationships'],
+	additionalProperties: false,
+};
+
 export const WRITE_TOOL_DEFINITIONS: ToolDefinition[] = [
 	{
 		name: 'notes_to_analyze',
@@ -173,45 +215,180 @@ export const WRITE_TOOL_DEFINITIONS: ToolDefinition[] = [
 		description:
 			'Save the entities and relationships you extracted from a note into the knowledge graph. Refused if the ' +
 			'note changed after get_extraction_task. Items that break the rules are dropped and listed in the result.',
+		inputSchema: EXTRACTION_INPUT,
+		annotations: ADDITIVE,
+	},
+];
+
+/** Tools that combine entities, behind the Dreaming setting. */
+export const MERGE_TOOL_DEFINITIONS: ToolDefinition[] = [
+	{
+		name: 'list_entities',
+		title: 'List entities by use',
+		description:
+			'Entities by how many notes mention them, plus groups spelled the same apart from case, spaces or punctuation. ' +
+			'For finding one thing recorded under several names, such as a name in two languages.',
 		inputSchema: {
 			type: 'object',
 			properties: {
-				note: { type: 'string', description: 'The note, as get_extraction_task returned it.' },
-				hash: { type: 'string', description: 'The hash get_extraction_task returned.' },
-				entities: {
+				min_notes: { type: 'integer', minimum: 1, description: 'Only entities in at least this many notes (default 2).' },
+				limit: { type: 'integer', minimum: 1, maximum: 500, description: 'Entities to list (default 200).' },
+				offset: { type: 'integer', minimum: 0, description: 'Where to continue, from next_offset.' },
+			},
+			additionalProperties: false,
+		},
+		annotations: READ_ONLY,
+	},
+	{
+		name: 'merge_entities',
+		title: 'Merge entities that are the same thing',
+		description:
+			'Merge entities that are one thing under several names. Relationships and sources move to the kept entity and ' +
+			'the merged name becomes its alias. Do not merge different versions, a part and its whole, a person and their ' +
+			'work, a broader and a narrower concept, or legal and technical terms that are only similar. Check with get_entity when unsure. Send all merges in one call: ' +
+			'the user can undo only the latest call. Only when the user asks to clean up duplicates.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				merges: {
 					type: 'array',
+					minItems: 1,
+					maxItems: 200,
 					items: {
 						type: 'object',
 						properties: {
-							name: { type: 'string', description: 'Canonical name, 1-4 words.' },
-							entity_type: { type: 'string', enum: [...EXTRACTION_ENTITY_TYPES] },
-							description: { type: 'string', description: 'One short sentence, or empty.' },
+							merge: { type: 'string', description: 'Id of the entity to merge away.' },
+							into: { type: 'string', description: 'Id of the entity to keep.' },
 						},
-						required: ['name', 'entity_type'],
-						additionalProperties: false,
-					},
-				},
-				relationships: {
-					type: 'array',
-					items: {
-						type: 'object',
-						properties: {
-							source: { type: 'string', description: 'Name of an entity in this submission.' },
-							target: { type: 'string', description: 'Name of an entity in this submission.' },
-							relationship: { type: 'string', description: 'Active verb, e.g. "develops".' },
-							description: { type: 'string', description: 'Brief context, or empty.' },
-						},
-						required: ['source', 'target', 'relationship'],
+						required: ['merge', 'into'],
 						additionalProperties: false,
 					},
 				},
 			},
-			required: ['note', 'hash', 'entities', 'relationships'],
+			required: ['merges'],
 			additionalProperties: false,
 		},
-		annotations: ADDITIVE,
+		annotations: REPLACING,
 	},
 ];
+
+/** Dreaming: comparing each entity's notes. Listed with the tools above, behind the same setting. */
+export const DREAM_TOOL_DEFINITIONS: ToolDefinition[] = [
+	{
+		name: 'next_old_note',
+		title: 'Get a note to extract afresh',
+		description:
+			'The next question about a note whose relations came from an extraction before 0.11.0, with the rules and the text. Answer it ' +
+			'with replace_old_note, which returns the question after it. Only when the user asks for dreaming.',
+		inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+		annotations: READ_ONLY,
+	},
+	{
+		name: 'replace_old_note',
+		title: 'Answer a question about an old note',
+		description:
+			'Send what you extracted for the question from next_old_note; the reply holds the next question. Each note takes at least ' +
+			'two. When a note is complete, the new result takes the place of its old one; the user\'s own corrections stay.',
+		inputSchema: {
+			type: 'object',
+			properties: { task_id: { type: 'string', description: 'The task_id of the question.' }, ...EXTRACT_SCHEMA.properties },
+			required: ['task_id', 'parts'],
+			additionalProperties: false,
+		},
+		annotations: REPLACING,
+	},
+	{
+		name: 'dream_topics',
+		title: 'Entities to look back over',
+		description:
+			'Entities found in several notes whose notes have not been compared yet, or have changed since. Take each through ' +
+			'get_dream_task and save_dream. Only when the user asks for dreaming.',
+		inputSchema: {
+			type: 'object',
+			properties: { limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Entities to list (default 20).' } },
+			additionalProperties: false,
+		},
+		annotations: READ_ONLY,
+	},
+	{
+		name: 'get_dream_task',
+		title: 'Get an entity and its notes to compare',
+		description:
+			'One entity with its relations in the graph, the text of every note it appears in, any earlier synthesis, the rules, ' +
+			'and a task_id to pass to save_dream.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				entity: { type: 'string', description: 'Entity id from dream_topics.' },
+				max_chars: { type: 'integer', minimum: 5000, maximum: 200000, description: 'Cap on note text in all (default 60000). Long notes are cut to the parts that name the entity.' },
+			},
+			required: ['entity'],
+			additionalProperties: false,
+		},
+		annotations: READ_ONLY,
+	},
+	{
+		name: 'save_dream',
+		title: 'Save a synthesis and corrections',
+		description:
+			'Save what comparing the entity\'s notes showed, in place of its earlier synthesis, and correct relations its notes do ' +
+			'not support. Every quote is checked against the note; nothing is saved if one is not there word for word.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				entity: { type: 'string', description: 'Entity id.' },
+				task_id: { type: 'string', description: 'The task_id from get_dream_task.' },
+				summary: { type: 'string', description: 'One or two sentences that restate the claims. Empty if there are none.' },
+				claims: {
+					type: 'array',
+					maxItems: MAX_CLAIMS,
+					items: {
+						type: 'object',
+						properties: {
+							kind: { type: 'string', enum: [...CLAIM_KINDS] },
+							claim: { type: 'string' },
+							sources: {
+								type: 'array',
+								items: {
+									type: 'object',
+									properties: {
+										note: { type: 'string', description: 'Path of the note.' },
+										quote: { type: 'string', description: 'Words copied exactly from that note, 10 to 400 characters.' },
+									},
+									required: ['note', 'quote'],
+									additionalProperties: false,
+								},
+							},
+						},
+						required: ['kind', 'claim', 'sources'],
+						additionalProperties: false,
+					},
+				},
+				corrections: {
+					type: 'array',
+					items: {
+						type: 'object',
+						properties: {
+							relation: { type: 'string', description: 'Relation id from the task.' },
+							note: { type: 'string', description: 'The note this relation was taken from.' },
+							verb: { type: 'string', description: 'The right verb, 1 to 3 words.' },
+							reverse: { type: 'boolean', description: 'True to swap the two ends.' },
+							quote: { type: 'string', description: 'Words copied exactly from that note that show what is true.' },
+						},
+						required: ['relation', 'note', 'quote'],
+						additionalProperties: false,
+					},
+				},
+			},
+			required: ['entity', 'task_id', 'summary', 'claims'],
+			additionalProperties: false,
+		},
+		annotations: REPLACING,
+	},
+];
+
+/** Syntheses sent with one search. */
+const MAX_SYNTHESES = 2;
 
 const PDF_TOOL: ToolDefinition = {
 	name: 'pdf_to_markdown',
@@ -237,15 +414,36 @@ export function createToolRegistry(
 	const handlers: Record<string, (args: Args) => Promise<unknown>> = {
 		search: async args => {
 			await ready(engine);
-			return engine.search(args.string('query', true), {
+			const found = await engine.search(args.string('query', true), {
 				limit: args.int('limit'),
 				mode: args.oneOf('mode', ['both', 'notes', 'entities'] as const),
 				types: args.strings('entity_types'),
 				pathPrefix: args.string('folder'),
 				seed: args.string('around'),
 			});
+			// Agents answer from search and seldom look an entity up, so what dreaming found comes along.
+			const syntheses = [];
+			for (const { id, name } of found.entities.filter(entity => entity.synthesis).slice(0, MAX_SYNTHESES)) {
+				const synthesis = await engine.synthesis(id);
+				if (!synthesis) continue;
+				syntheses.push({
+					entity: id, name, ...synthesis,
+					claims: synthesis.claims.map(({ kind, claim, sources }) => ({ kind, claim, notes: [...new Set(sources.map(source => source.note))] })),
+				});
+			}
+			return {
+				...found,
+				entities: found.entities.map(entity => ({ ...entity, synthesis: undefined })),
+				...(syntheses.length ? { syntheses } : {}),
+			};
 		},
-		get_entity: async args => engine.getEntity(args.string('entity', true)),
+		get_entity: async args => {
+			const entity = engine.getEntity(args.string('entity', true));
+			if ('error' in entity) return entity;
+			writer?.dreamer.used(entity.id);
+			const synthesis = await engine.synthesis(entity.id);
+			return synthesis ? { ...entity, synthesis } : entity;
+		},
 		get_note: async args => {
 			await ready(engine);
 			return engine.getNote(args.string('note', true), {
@@ -277,18 +475,29 @@ export function createToolRegistry(
 			args.list('entities'),
 			args.list('relationships')
 		),
+		list_entities: async (args, w) => w.entities({ minNotes: args.int('min_notes'), limit: args.int('limit'), offset: args.int('offset') }),
+		merge_entities: async (args, w) => w.merge(args.list('merges')),
+		next_old_note: async (_args, w) => w.renewals.next(),
+		replace_old_note: async (args, w) => w.renewals.save(args.string('task_id', true), args.list('parts')),
+		dream_topics: async (args, w) => w.dreamer.topics(args.int('limit')),
+		get_dream_task: async (args, w) => w.dreamer.task(args.string('entity', true), args.int('max_chars')),
+		save_dream: async (args, w) => w.dreamer.save(
+			args.string('entity', true), args.string('task_id', true), args.string('summary'), args.list('claims'), args.has('corrections') ? args.list('corrections') : []
+		),
 	};
 
 	return {
 		list: () => [
 			...TOOL_DEFINITIONS,
 			...(writer?.enabled ? WRITE_TOOL_DEFINITIONS : []),
+			...(writer?.canReplace ? [...MERGE_TOOL_DEFINITIONS, ...DREAM_TOOL_DEFINITIONS] : []),
 			...(pdfConversion?.enabled() ? [PDF_TOOL] : []),
 		],
 		call(name, rawArgs) {
 			const handler = Object.prototype.hasOwnProperty.call(handlers, name) ? handlers[name] : undefined;
 			if (handler) return run(() => handler(new Args(rawArgs)));
 			const write = Object.prototype.hasOwnProperty.call(writeHandlers, name) ? writeHandlers[name] : undefined;
+			if ([...MERGE_TOOL_DEFINITIONS, ...DREAM_TOOL_DEFINITIONS].some(tool => tool.name === name) && !writer?.canReplace) return undefined;
 			if (write && writer?.enabled) return run(() => write(new Args(rawArgs), writer));
 			if (name === PDF_TOOL.name && pdfConversion?.enabled()) {
 				return run(() => pdfConversion.convert(new Args(rawArgs).string('pdf', true)));
@@ -333,6 +542,10 @@ class ArgumentError extends Error {}
 /** Typed access to tool arguments, rejecting wrong types with a useful message. */
 class Args {
 	constructor(private readonly raw: Record<string, unknown>) {}
+
+	has(key: string): boolean {
+		return this.raw[key] !== undefined && this.raw[key] !== null;
+	}
 
 	string(key: string, required: true): string;
 	string(key: string, required?: false): string | undefined;

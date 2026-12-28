@@ -531,6 +531,7 @@
 
 /* Per-model capability notice shown under a model picker. Empty unless the
    selected model lacks a feature, so it collapses when there is nothing to say. */
+.sgb-dream-status:not(:empty),
 .sgb-model-warning:not(:empty) {
 	margin-top: 4px;
 	color: var(--text-muted);
@@ -808,6 +809,31 @@
 	min-width: 0;
 }
 
+.sgb-graph-inspector-synthesis blockquote {
+	margin: 4px 0;
+	padding-left: 8px;
+	border-left: 2px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sgb-graph-inspector-synthesis ul {
+	margin: 6px 0;
+	padding-left: 16px;
+}
+
+.sgb-graph-synthesis-kind {
+	margin-right: 6px;
+	color: var(--text-muted);
+	font-weight: var(--font-semibold);
+}
+
+.sgb-graph-synthesis-date {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.sgb-graph-inspector-synthesis,
 .sgb-graph-inspector-description {
 	margin: 6px 0;
 	color: var(--text-normal);

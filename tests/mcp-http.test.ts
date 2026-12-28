@@ -174,7 +174,7 @@ function request(port: number, options: { method?: string; path?: string; header
 	try { await rpc({ jsonrpc: '2.0', id: 1, method: 'ping' }); } catch { refused = true; }
 	check('stopped server refuses connections', refused);
 
-	const offline = await runBridge(env, [{ jsonrpc: '2.0', id: 7, method: 'ping' }]) as any[];
+	const offline = await runBridge(env, [{ jsonrpc: '2.0', id: 7, method: 'tools/list' }]) as any[];
 	check('bridge: says Obsidian is not running', offline[0]?.id === 7 && /Obsidian is not running/.test(offline[0]?.error?.message), JSON.stringify(offline));
 
 	// --- the local socket Claude Desktop uses: no token, guarded by the folder ---
@@ -207,7 +207,7 @@ function request(port: number, options: { method?: string; path?: string; header
 	check('socket: POST only', (await overSocket({}, '', 'GET')).status === 405);
 	check('socket: JSON only', (await overSocket({ 'content-type': 'text/plain' }, ping)).status === 415);
 
-	const socketEnv = { SGB_MCP_SOCKET: socketPath, SGB_MCP_URL: '', SGB_MCP_TOKEN: '' };
+	const socketEnv = { SGB_MCP_SOCKET: socketPath, SGB_MCP_URL: '', SGB_MCP_TOKEN: '', HOME: dir, USERPROFILE: dir };
 	const viaSocket = await runBridge(socketEnv, [
 		{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } },
 		{ jsonrpc: '2.0', method: 'notifications/initialized' },
@@ -223,8 +223,45 @@ function request(port: number, options: { method?: string; path?: string; header
 	await socketServer.stop();
 	removeSocket(fs as never, socketPath);
 	check('socket file removed after stop', !fs.existsSync(socketPath));
-	const socketOffline = await runBridge(socketEnv, [{ jsonrpc: '2.0', id: 8, method: 'ping' }]) as any[];
-	check('bridge over socket: says Obsidian is not running', socketOffline[0]?.id === 8 && /Obsidian is not running/.test(socketOffline[0]?.error?.message), JSON.stringify(socketOffline));
+	// A conversation that starts while Obsidian is closed still gets the tools,
+	// is told why they do not answer, and works once Obsidian is open.
+	const opening = [
+		{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } },
+		{ jsonrpc: '2.0', id: 2, method: 'tools/list' },
+		{ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_entity', arguments: { entity: 'Transformer' } } },
+	];
+	const untold = await runBridge({ ...socketEnv, HOME: path.join(dir, 'new'), USERPROFILE: path.join(dir, 'new') }, opening) as any[];
+	check('offline, never connected: says so in the instructions', /Ask the user to open/.test(untold.find(r => r.id === 1)?.result?.instructions));
+	check('offline, never connected: no made-up tools', !!untold.find(r => r.id === 2)?.error);
+	const live = new McpHttpServer({ http: http as never, socketPath, dispatcher });
+	await live.start();
+	const online = await runBridge(socketEnv, opening) as any[];
+	await live.stop();
+	removeSocket(fs as never, socketPath);
+	const memory = path.join(dir, '.simple-graph-builder', `${path.basename(socketPath, '.sock')}.offline.json`);
+	check('remembered answers are private', (fs.statSync(memory).mode & 0o777) === 0o600);
+	check('tool results are not remembered', !/tools\/call/.test(fs.readFileSync(memory, 'utf8')));
+
+	const child = spawn(process.execPath, [bridgePath], { env: { ...process.env, ...socketEnv }, stdio: ['pipe', 'pipe', 'inherit'] });
+	const waiting = new Map<number, (reply: any) => void>();
+	let text = '';
+	child.stdout.on('data', d => {
+		text += d;
+		const lines = text.split('\n');
+		text = lines.pop()!;
+		for (const line of lines) { const reply = JSON.parse(line); waiting.get(reply.id)?.(reply); }
+	});
+	const ask = (message: any) => new Promise<any>(resolve => { waiting.set(message.id, resolve); child.stdin.write(JSON.stringify(message) + '\n'); });
+	check('offline: same opening answer', JSON.stringify((await ask(opening[0])).result) === JSON.stringify(online.find(r => r.id === 1).result));
+	check('offline: same tools', JSON.stringify((await ask(opening[1])).result) === JSON.stringify(online.find(r => r.id === 2).result));
+	const closed = (await ask(opening[2])).result;
+	check('offline: a tool says to open Obsidian and not to search the computer', closed?.isError === true && /Ask the user to open/.test(closed.content[0].text) && /Do not look for the vault/.test(closed.content[0].text));
+	const reopened = new McpHttpServer({ http: http as never, socketPath, dispatcher });
+	await reopened.start();
+	check('the same connection works once Obsidian is open', (await ask({ ...opening[2], id: 4 })).result?.structuredContent?.id === 'concept:transformer');
+	child.stdin.end();
+	await reopened.stop();
+	removeSocket(fs as never, socketPath);
 
 	// A crash leaves the socket file behind; the next start clears it.
 	const crashed = spawnSync(process.execPath, ['-e', `require('net').createServer().listen(${JSON.stringify(socketPath)}, () => process.kill(process.pid, 'SIGKILL'))`]);

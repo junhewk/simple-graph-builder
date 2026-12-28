@@ -1,5 +1,5 @@
 import { Settings } from './types';
-import { CURRENT_SETTINGS_VERSION } from './settings';
+import { CURRENT_SETTINGS_VERSION, DEFAULT_SETTINGS } from './settings';
 
 /**
  * Stored model IDs are rewritten to their current equivalents.
@@ -67,6 +67,15 @@ function migrateId(value: string, rules: [RegExp, string][]): string {
 		if (pattern.test(value)) return replacement;
 	}
 	return value;
+}
+
+/**
+ * Stored settings over the defaults. Agents may add to the graph by default
+ * only on a new install: one that stored settings before the choice existed
+ * never made it, so it stays off there.
+ */
+export function withDefaults(stored?: Partial<Settings> | null): Settings {
+	return { ...DEFAULT_SETTINGS, ...(stored ? { mcpGraphWrites: false } : {}), ...stored };
 }
 
 export interface MigrationResult {
@@ -157,8 +166,8 @@ export function migrateSettings(settings: Settings, storedVersion: number): Migr
 		}
 	}
 
-	// v7 adds mcpGraphWrites (off) and the release-notes settings through
-	// DEFAULT_SETTINGS, like v4 and v5. An empty lastSeenVersion is how an
+	// v7 adds mcpGraphWrites (see withDefaults) and the release-notes settings
+	// through DEFAULT_SETTINGS, like v4 and v5. An empty lastSeenVersion is how an
 	// install that predates release notes is recognized.
 
 	// v8 adds literature controls only; credentials never enter data.json.

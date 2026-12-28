@@ -1,7 +1,6 @@
 import { Plugin, TFile, TFolder, debounce, Menu, Notice, WorkspaceLeaf } from 'obsidian';
 import { Settings, RelationshipCorrection } from './types';
-import { DEFAULT_SETTINGS } from './settings';
-import { migrateSettings } from './settings-migration';
+import { migrateSettings, withDefaults } from './settings-migration';
 import { SettingsTab } from './ui/settings-tab';
 import { GraphView, GRAPH_VIEW_TYPE } from './ui/graph-view';
 import { NeighborhoodView, NEIGHBORHOOD_VIEW_TYPE } from './ui/neighborhood-view';
@@ -19,6 +18,7 @@ import { QueryEngine } from './query/engine';
 import { ObsidianVaultSource } from './query/obsidian-source';
 import { HashRenameQueue, healHashRecords } from './graph/hashes';
 import { readData, updateData } from './data-store';
+import { DreamWorker } from './dreaming/worker';
 import { McpController } from './mcp/controller';
 import { showReleaseNotesIfUpdated } from './ui/release-notes-modal';
 import { ImportRegistry } from './import/registry';
@@ -43,6 +43,7 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 	querySource: ObsidianVaultSource;
 	/** Agent access: the local MCP server. */
 	mcp: McpController;
+	dreaming: DreamWorker;
 	pdfConverter: PdfArticleConverter;
 	/** Where API keys and the agent token are kept: secret storage, or data.json on older Obsidian. */
 	secrets: SettingsSecrets = new SettingsSecrets(null);
@@ -89,6 +90,7 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 		this.indexedExclusions = exclusionKey(this.settings);
 		this.pdfConverter = new PdfArticleConverter(this.app.vault);
 		this.mcp = new McpController(this);
+		this.dreaming = new DreamWorker(this);
 		this.literature = new LiteratureService();
 		this.literatureCredentials = new LiteratureCredentialStore(this.app);
 		this.registerView(LITERATURE_VIEW_TYPE, leaf => new LiteratureView(leaf, this));
@@ -285,6 +287,7 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 			this.backgroundRelationshipReview = new BackgroundRelationshipReview(this);
 			this.backgroundRelationshipReview.updateSettings();
 			if (this.settings.mcpEnabled) void this.mcp.start();
+			this.dreaming.update();
 			void showReleaseNotesIfUpdated(this, this.freshInstall);
 		});
 	}
@@ -382,6 +385,19 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 			void this.graphCache.flush();
 		}
 		this.graphChanged();
+	}
+
+	/** data.json changed outside this Obsidian window, usually because a sync brought another device's. */
+	async onExternalSettingsChange(): Promise<void> {
+		if (await this.graphCache?.reloadIfReplaced()) this.graphReloaded();
+	}
+
+	/** The cache was loaded from disk again: rebuild what is derived from it. */
+	graphReloaded(conflict = false): void {
+		this.imports = new ImportRegistry(this.graphCache.getImports());
+		rebuildNoteLayer(this.graphCache, this.app);
+		this.graphChanged();
+		if (conflict) new Notice('Another device changed the graph while this one had unsaved changes. The other device\'s graph was kept. This device\'s version is under Settings → Simple Graph Builder → Data management → Graph copies.', 15000);
 	}
 
 	/** Every graph mutation publishes here, independently of whether a view is open. */
@@ -490,6 +506,7 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 
 	onunload(): void {
 		this.backgroundRelationshipReview?.dispose();
+		this.dreaming?.dispose();
 		this.literature?.dispose();
 		this.literatureCredentials?.clearSession();
 		// Flush any pending graph changes
@@ -517,7 +534,7 @@ export default class SimpleGraphBuilderPlugin extends Plugin {
 		// un-migrated install look current.
 		const storedVersion = (data?.settings as Partial<Settings> | undefined)?.settingsVersion ?? 0;
 
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, data?.settings);
+		this.settings = withDefaults(data?.settings);
 
 		const { settings, changed, notes } = migrateSettings(this.settings, storedVersion);
 		this.settings = settings;

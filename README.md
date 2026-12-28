@@ -8,7 +8,27 @@ This plugin builds a lightweight knowledge graph from users' Obsidian notes usin
 
 ![Graph View](https://raw.githubusercontent.com/junhewk/simple-graph-builder/master/docs/graph-view.png)
 
-## What's new in 0.12.4
+## What's new in 0.13.0
+
+- **Dreaming.** A graph made one note at a time collects mistakes and duplicates.
+  Turn on **Dreaming** and leave Obsidian open: the plugin extracts notes with old
+  results afresh, merges the same thing under two names or in two languages,
+  corrects relationships your notes contradict, and writes what several notes say
+  together, with every quote checked. It uses ChatGPT Desktop and your ChatGPT plan,
+  pauses at half of the plan's limit, and is off until you turn it on.
+  [Dreaming](docs/AGENT_ACCESS.md#dreaming)
+- **With Claude, in a conversation.** Copy a request from settings and paste it in
+  Claude. Anthropic does not let other programs use a Claude plan in the background.
+- **Undo dreaming.** One button takes back everything it changed and keeps your own
+  changes.
+- **AI apps first.** Connect ChatGPT Desktop, Claude Desktop and Cowork, Claude Code
+  or Codex CLI at the top of settings. An API key is optional.
+
+Dreaming was tested on macOS, not on Windows or Linux, and the limits of a ChatGPT
+Plus plan were not measured. See the [changelog](CHANGELOG.md) and
+[what the tests found](docs/TESTING-0.13.0.md).
+
+### Automatic graph refresh (0.12.4)
 
 - **Keep the open graph current.** Agent submissions, analysis, imports and other
   graph changes appear automatically. Refreshes keep your camera, selection,
@@ -49,12 +69,12 @@ agent search and later extraction. [Graph workflow](docs/GRAPH_VIEW.md#review-an
 
 ## ChatGPT Desktop setup (0.12.1)
 
-- **Connect ChatGPT Desktop with one click.** In **Agent access**, choose
-  **Install** next to **ChatGPT Desktop**, then **Install** in ChatGPT
+- **Connect ChatGPT Desktop with one click.** Under **AI apps** in the
+  plugin's settings, choose **Connect** next to **ChatGPT Desktop**, then **Install** in ChatGPT
   Desktop. It runs with ChatGPT's own Node.js, so there is no Node.js to
-  install, no config file to edit and no token to copy. Use it in **Work** or
-  **Codex** conversations; regular **Chat** cannot reach your vault.
-  [ChatGPT Desktop: Work and Codex only](docs/AGENT_ACCESS.md#chatgpt-desktop-work-and-codex-only)
+  install, no config file to edit and no token to copy. Start a new
+  conversation, type `@Obsidian` and choose the vault.
+  [How ChatGPT Desktop connects](docs/AGENT_ACCESS.md#how-chatgpt-desktop-connects)
 
 ### In 0.12.0
 
@@ -99,6 +119,7 @@ Traditional knowledge graphs often require complex schemas with dozens of entity
 - **Find more literature**: Develop editable PubMed/OpenAlex searches from explored concepts and paths, inspect citations and abstracts in Obsidian, and open articles externally
 - **PDF to Markdown** turns a vault PDF's embedded text into a note with links to the original pages.
 - **Agent access (MCP)**: Let Claude Code, Claude Desktop, ChatGPT Desktop or Codex search your vault and knowledge graph through a local MCP server, and optionally build the graph with their own model instead of an API key. Claude Desktop and ChatGPT Desktop install with one click and need no Node.js
+- **Dreaming** (opt-in, desktop): Goes back over the graph while Obsidian is open to replace old results, merge duplicates, correct relationships and compare what your notes say about the same thing. One button undoes it
 - **med-lit import**: Bring a [med-lit-mcp](https://github.com/junhewk/med-lit-mcp) literature review (articles, wiki pages and its knowledge graph) into your vault, merged into your graph and kept up to date by re-importing
 - **Vault write-back** (opt-in): Mirror the graph into your vault as real Obsidian links, so it also appears in Obsidian's graph view, backlinks and properties
 - **Multiple LLM providers**: Claude, OpenAI, Gemini, DeepSeek, and local servers (Ollama, or anything OpenAI-compatible such as llama.cpp, LM Studio and vLLM), with reasoning-effort control
@@ -127,9 +148,13 @@ Traditional knowledge graphs often require complex schemas with dozens of entity
 
 ## Quick start
 
-1. Choose a provider and enter its API key in **Settings → Simple Graph Builder** (or point it at a local server, or [let a connected agent do the analysis](https://github.com/junhewk/simple-graph-builder/blob/master/docs/AGENT_ACCESS.md#building-the-graph-with-an-agent))
-2. Open a note and run **Analyze current note**, or **Analyze entire vault** from settings
+1. In **Settings → Simple Graph Builder → AI apps**, choose **Connect** next to ChatGPT Desktop or Claude Desktop
+2. In a new conversation there, ask it to [analyze your notes](https://github.com/junhewk/simple-graph-builder/blob/master/docs/AGENT_ACCESS.md#building-the-graph-with-an-agent). If agents may not add to the graph yet, turn on **Let agents add to the graph** first
 3. Run **Open graph view**, and type in its search box to find your way in
+
+Without an AI app, or on mobile, set up a provider under **Analysis → Analyze
+with an API key**, or point it at a local server. Then run **Analyze current
+note**, or **Analyze entire vault** from settings.
 
 With an already prepared graph, start at step 3. For example, open
 **Find more literature…** from `Uncertainty sampling`, enter `Abstract screening`
@@ -227,6 +252,8 @@ Local graph/note search, graph exploration and agent access make no provider API
 their current usage allowances; optional literature keys are configured separately.
 Note analysis calls the configured model API.
 When an agent analyzes notes for you, it uses its own model, billed however that agent is.
+Dreaming counts against your ChatGPT plan and pauses when half of any limit is used.
+A first pass over a large vault can take hours.
 Optional background relationship review adds at most one model request per 24
 hours, with up to six short excerpts in the batch. Manual edits in the inspector
 run locally.
@@ -250,6 +277,7 @@ If [entity resolution](https://github.com/junhewk/simple-graph-builder/blob/mast
 - **Importing a med-lit project** reads its folder on your computer and copies its pages into the vault. It makes no API calls, unless you choose embedding-based matching
 - **PDF to Markdown** reads the selected PDF locally and saves the extracted text beside it in the vault.
 - **Agent Access** (off by default) shares eligible notes with connected agents. It keeps your API keys, settings, and excluded notes private. Each agent controls whether it sends the text it reads to its model provider. Separate settings allow agents to add to the graph or create a Markdown note from a vault PDF. [Agent Access](docs/AGENT_ACCESS.md)
+- **Dreaming** (off by default, desktop only) sends the text of analyzed notes, entity names and relationships to OpenAI, through the `codex` program of the ChatGPT Desktop on your computer. It needs a ChatGPT account and uses that account's plan. Excluded notes are not sent. It runs that program outside the vault, in `~/.simple-graph-builder/dreaming/`. [Dreaming](docs/AGENT_ACCESS.md#dreaming)
 
 ### If you version-control your vault
 
@@ -261,7 +289,12 @@ your vault is a git repository, add this to your `.gitignore`:
 
 ```gitignore
 .obsidian/plugins/simple-graph-builder/data.json
+.obsidian/plugins/simple-graph-builder/dreaming-*.json
+.obsidian/plugins/simple-graph-builder/backups/
 ```
+
+The last two hold the record **Undo dreaming** needs and copies of the graph. They
+contain no keys.
 
 On older Obsidian, pushing that file to a public repository publishes your
 keys in plaintext, and deleting it later does not help — git keeps the

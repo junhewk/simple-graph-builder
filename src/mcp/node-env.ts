@@ -2,8 +2,8 @@
  * Node and Electron modules, on desktop only.
  *
  * Desktop Obsidian runs in Electron with Node integration, and `window.require`
- * is how a plugin reaches Node built-ins there. Agent access is the only part
- * of the plugin that does, and it is never reached on mobile, where the plugin
+ * is how a plugin reaches Node built-ins there. Only agent access and dreaming
+ * do, and neither is reached on mobile, where the plugin
  * keeps working without it. Only the slices used are typed, so the modules can
  * be swapped for fakes in tests.
  */
@@ -21,6 +21,7 @@ export interface FileStats {
 export interface FsModule {
 	mkdirSync(path: string, options: { recursive: boolean; mode: number }): unknown;
 	lstatSync(path: string): FileStats;
+	statSync(path: string): FileStats;
 	chmodSync(path: string, mode: number): void;
 	unlinkSync(path: string): void;
 	writeFileSync(path: string, data: Uint8Array, options?: { mode: number; flag: string }): void;
@@ -56,12 +57,32 @@ export interface ShellModule {
 	showItemInFolder(path: string): void;
 }
 
+export interface ByteStream {
+	setEncoding(encoding: 'utf8'): unknown;
+	on(event: 'data', listener: (chunk: string) => void): unknown;
+}
+
+export interface ChildProcess {
+	stdin: { write(text: string): unknown; on(event: 'error', listener: (error: Error) => void): unknown };
+	stdout: ByteStream;
+	stderr: ByteStream;
+	on(event: 'error', listener: (error: Error) => void): unknown;
+	on(event: 'exit', listener: (code: number | null) => void): unknown;
+	kill(): unknown;
+}
+
+export interface ChildProcessModule {
+	spawn(command: string, args: string[], options: { cwd: string; env: Record<string, string>; windowsHide: boolean }): ChildProcess;
+}
+
 export interface DesktopNode {
 	http: HttpModule;
 	fs: FsModule;
 	os: OsModule;
 	path: PathModule;
 	net: NetModule;
+	childProcess: ChildProcessModule;
+	env: Record<string, string | undefined>;
 	/** Absent if Electron's shell cannot be reached; the extension file can still be written. */
 	shell: ShellModule | null;
 }
@@ -87,6 +108,8 @@ export function loadDesktopNode(): DesktopNode | null {
 			os: nodeRequire('os') as OsModule,
 			path: nodeRequire('path') as PathModule,
 			net: nodeRequire('net') as NetModule,
+			childProcess: nodeRequire('child_process') as ChildProcessModule,
+			env: (nodeRequire('process') as { env: Record<string, string | undefined> }).env,
 			shell,
 		};
 	} catch {

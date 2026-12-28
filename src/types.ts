@@ -225,6 +225,8 @@ export interface RelationshipCorrection {
 	replacement?: RelationshipClaim;
 	span?: EvidenceSpan;
 	appliedAt: number;
+	/** Made while dreaming. Restoring a graph copy may drop it; a user's own correction blocks the restore. */
+	by?: 'agent';
 }
 
 export interface RelationshipReviewState {
@@ -350,6 +352,8 @@ export interface GraphData {
 	version: number;        // schema version (should be 2)
 	relationshipCorrections?: RelationshipCorrection[];
 	relationshipReview?: RelationshipReviewState;
+	/** Changes with every save, so a device can tell that another one saved in between. */
+	stamp?: string;
 }
 
 // ============================================
@@ -474,8 +478,14 @@ export interface Settings {
 	// Agent access (MCP). Desktop only, off by default: a local HTTP server.
 	mcpEnabled: boolean;
 	mcpPort: number;                 // default: 27180
-	/** Let agents add their own extractions to the graph. Off by default. */
+	/** Let agents add their own extractions to the graph. On for new installs. */
 	mcpGraphWrites: boolean;
+	/** Dreaming: correct, merge and compare what is in the graph. Off for everyone until chosen. */
+	mcpDreaming: boolean;
+	/** The model family dreaming asks; the newest of it on the user's plan is taken. */
+	dreamModel: 'terra' | 'sol';
+	/** Where codex is, when it is not in a usual place. */
+	codexPath: string;
 	/** Let agents create a Markdown note from an existing vault PDF. Off by default. */
 	mcpPdfConversion: boolean;
 	/** Node executable for the Claude Desktop bridge; GUI apps on macOS often lack the shell PATH. */
@@ -573,6 +583,8 @@ export interface ResolutionStats {
 export interface PluginData {
 	/** One reversible manual entity merge; optional on older vaults. */
 	entityMergeUndo?: import('./graph/entity-merge').EntityMergeUndo;
+	/** What dreaming changed, to undo it, and where it stands. */
+	dreaming?: import('./graph/dream-journal').DreamState;
 	settings: Settings;
 	graph: GraphData;
 	hashes: HashData;

@@ -7,13 +7,14 @@ import { generateEdgeId, rebuildNoteLayer } from '../src/graph/merge';
 import { isNoteLayerEdge, isNoteNode } from '../src/types';
 import { ObsidianVaultSource } from '../src/query/obsidian-source';
 import { QueryEngine } from '../src/query/engine';
+import { undoDreaming } from '../src/graph/dream-journal';
 import { GraphWriter } from '../src/mcp/graph-writer';
 import { createToolRegistry } from '../src/mcp/tools';
 import { upsertEntityNotes } from '../src/sync';
 import { undoMerge } from '../src/ui/entity-merge-modal';
 
 async function fixture(writeback = false, data?: Record<string, unknown>) {
-	const ctx = fakeSyncPlugin({ apiProvider: 'claude', apiKeys: {}, enableEmbeddings: false, enableEntityNotes: writeback, enableRelatedWriteback: false, mcpGraphWrites: true }, data);
+	const ctx = fakeSyncPlugin({ apiProvider: 'claude', apiKeys: {}, enableEmbeddings: false, enableEntityNotes: writeback, enableRelatedWriteback: false, mcpGraphWrites: true, mcpDreaming: true }, data);
 	Object.assign(ctx.plugin, { manifest: { id: 'simple-graph-builder', dir: '.obsidian/plugins/simple-graph-builder' }, updateStatusBar: () => undefined });
 	Object.assign(ctx.plugin.app.vault, { configDir: '.obsidian' });
 	await ctx.graphCache.ensureLoaded();
@@ -54,6 +55,40 @@ async function seed(ctx: Awaited<ReturnType<typeof fixture>>) {
 
 async function main() {
 	resetBodies();
+	// An agent merges several pairs in one call: hidden notes stay out of reach,
+	// a bad pair stops the whole call, and one Undo restores everything.
+	{
+		const ctx = await fixture(); await seed(ctx);
+		const { graphCache: cache, plugin } = ctx;
+		plugin.graphChanged = () => undefined;
+		const add = (id: string, name: string, note: string) => cache.addNode({ id, entityType: 'CONCEPT', properties: { name }, sourceNotes: [note] });
+		add('e1', 'Physical activity', 'second.md'); add('e2', '의료 윤리', 'second.md'); add('e3', '의료윤리', '연구/한글.md'); add('h', 'Hidden', 'private/x.md');
+		cache.addEdge({ id: 'e1->e2:helps', source: 'e1', target: 'e2', relationship: 'helps', properties: {}, sourceNote: 'second.md', createdAt: 1 });
+		const registry = createToolRegistry(plugin.queryEngine!, new GraphWriter(plugin, path => !path.startsWith('private/')));
+		const call = async (name: string, args: Record<string, unknown>) => (await registry.call(name, args)!).structuredContent as any;
+		const list = await call('list_entities', { min_notes: 1, limit: 2 });
+		assert.deepEqual([list.entities.length, list.total, list.next_offset], [2, 6, 2]);
+		assert.deepEqual(list.same_spelling.map((ids: string[]) => [...ids].sort()), [['e2', 'e3']]);
+		assert.ok(!JSON.stringify(await call('list_entities', { min_notes: 1 })).includes('Hidden'));
+
+		const before = graphState(ctx);
+		for (const merges of [
+			[{ merge: 'a', into: 'b' }, { merge: 'h', into: 'c' }],
+			[{ merge: 'a', into: 'b' }, { merge: 'b', into: 'c' }],
+			[{ merge: 'a', into: 'b' }, { merge: 'a', into: 'c' }],
+			[{ merge: 'a', into: 'a' }], [],
+		]) {
+			assert.ok((await call('merge_entities', { merges })).error, JSON.stringify(merges));
+			assert.deepEqual(graphState(ctx), before);
+		}
+		assert.equal((await call('merge_entities', { merges: [{ merge: 'a', into: 'b' }, { merge: 'e1', into: 'c' }, { merge: 'e3', into: 'e2' }] })).merged, 3);
+		assert.deepEqual(['a', 'e1', 'e3'].map(id => cache.getNodeById(id)), [undefined, undefined, undefined]);
+		assert.ok(cache.getNodeById('e2')!.properties.aliases!.includes('의료윤리'));
+		assert.ok(cache.getEdgeById('c->e2:helps'));
+		assert.equal(cache.getEntityMergeUndo(), undefined, 'the user\'s own Undo merge is left alone');
+		assert.equal((await undoDreaming(plugin))!.merges, 3);
+		assert.deepEqual(graphState(ctx), before);
+	}
 	{
 		const ctx = await fixture(); await seed(ctx);
 		const { graphCache: cache, plugin, vault } = ctx;

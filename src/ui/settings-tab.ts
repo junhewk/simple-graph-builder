@@ -4,6 +4,9 @@ import { ApiProvider, EmbeddingProvider, ExtractionMode, LocalApiStyle } from '.
 import { MODEL_OPTIONS, EMBEDDING_MODEL_OPTIONS } from '../settings';
 import { getAdapter } from '../extraction/providers/index';
 import { EFFORT_LABELS, EFFORT_LEVELS, EffortLevel } from '../extraction/providers/effort';
+import { getExtractionConfigError } from '../extraction/providers/models';
+import { DREAM_MODELS, type DreamModel } from '../dreaming/worker';
+import { exclusively, listBackups, restoreBackup } from '../graph/backup';
 import { clearHashes } from '../graph/hashes';
 import { analyzeEntireVault, isAnalyzingVault, cancelVaultAnalysis, planVaultAnalysis, VaultAnalysisPlan } from '../commands/analyze';
 import { showRelationshipReviews } from './relationship-review-modal';
@@ -15,7 +18,7 @@ import { ImportModal, RemoveImportModal } from './import-modal';
 import { rebuildImportGraph } from '../import/controller';
 import { canReadExternalFolders } from '../import/reader';
 import { parseExcludedPatterns, supportsNativeExclusions } from '../analysis/exclusions';
-import type { LocalSocketStatus, McpStatus, TokenStorage } from '../mcp/controller';
+import type { McpStatus, TokenStorage } from '../mcp/controller';
 import { LiteratureSource, SOURCE_NAMES } from '../literature/types';
 
 const AUTOMATIC_CORRECTION_DESCRIPTION = 'While Obsidian is open, send short excerpts to the configured model at most once every 24 hours and apply supported relationship corrections. You can undo each correction.';
@@ -369,15 +372,105 @@ export class SettingsTab extends PluginSettingTab {
 	 * Agent access (MCP). Shared by both settings renderers. Render-only items,
 	 * so the legacy page can draw them with the same code.
 	 */
-	private getAgentAccessSettings(): DeclarativeSettingDefinition[] {
+	/** The apps, most common first. Connecting one also starts the server. */
+	private getConnectionSettings(): DeclarativeSettingDefinition[] {
+		const mcp = this.plugin.mcp;
+		const supported = () => mcp.supported;
+		const turnsOn = () => (this.plugin.settings.mcpEnabled ? '' : ' This also turns on agent access.');
+		const socketProblem = () => (mcp.localSocket.state === 'error' ? mcp.localSocket.message : '');
+		const copy = async (what: string, text: () => string) => {
+			if (!(await this.startAgentAccess('server'))) return;
+			await copyText(text(), what);
+		};
+
+		return [
+			{
+				name: 'ChatGPT Desktop',
+				desc: 'Install as a ChatGPT Desktop plugin.',
+				aliases: ['ChatGPT', 'Agent access', 'MCP'],
+				visible: supported,
+				render: (setting: Setting) => {
+					setting.setDesc(socketProblem() || 'Choose Connect, then Install in ChatGPT Desktop. Start a new conversation there, type @Obsidian and choose this vault. ' +
+						'To build the graph, choose GPT-6.2 Sol at Medium; GPT-6.1 Terra uses less of your plan but finds less.' + turnsOn());
+					setting.addButton(button => button.setButtonText('Connect').setCta().onClick(() => void this.installChatGptPlugin()));
+				},
+			},
+			{
+				name: 'Claude Desktop and Cowork',
+				desc: 'Install as a Claude Desktop extension.',
+				aliases: ['Claude Desktop extension', 'Claude Cowork', 'mcpb', 'Agent access'],
+				visible: supported,
+				render: (setting: Setting) => {
+					setting.setDesc(socketProblem() || `Choose Connect, then Install in Claude Desktop. One extension serves both.${turnsOn()}`);
+					setting.addButton(button => button.setButtonText('Connect').setCta().onClick(() => void this.installClaudeDesktopExtension()));
+					setting.addButton(button => button.setButtonText('Show file').onClick(() => void (async () => {
+						if (!(await this.startAgentAccess('desktop apps'))) return;
+						try {
+							mcp.revealClaudeDesktopExtension();
+						} catch (e) {
+							new Notice(`Could not create the extension: ${e instanceof Error ? e.message : String(e)}`);
+						}
+					})()));
+				},
+			},
+			{
+				name: 'Claude Code',
+				desc: 'Run the copied command once in a terminal.',
+				visible: supported,
+				render: (setting: Setting) => {
+					setting.addButton(button => button.setButtonText('Copy command').onClick(() => void copy('Command', () => mcp.snippets().claudeCode)));
+				},
+			},
+			{
+				name: 'Codex CLI',
+				desc: 'Add the copied block to ~/.codex/config.toml.',
+				aliases: ['Codex'],
+				visible: supported,
+				render: (setting: Setting) => {
+					setting.addButton(button => button.setButtonText('Copy config').onClick(() => void copy('Codex config', () => mcp.snippets().codex)));
+				},
+			},
+		];
+	}
+
+	/** What connected agents may do, beyond reading. */
+	private getAgentPermissionSettings(): DeclarativeSettingDefinition[] {
+		const enabled = () => this.plugin.settings.mcpEnabled;
+		return [
+			{
+				name: 'Let agents add to the graph',
+				desc: 'Agents analyze notes with their own model and add what they find, so you need no API key. Start a new conversation after changing this.',
+				aliases: ['Graph writes', 'Agent extraction'],
+				visible: enabled,
+				render: (setting: Setting) => {
+					setting.addToggle(toggle => {
+						toggle.setValue(this.plugin.settings.mcpGraphWrites).onChange(async value => {
+							this.plugin.settings.mcpGraphWrites = value;
+							await this.plugin.saveSettings();
+						});
+					});
+				},
+			},
+			{
+				name: 'Let agents convert PDFs to Markdown',
+				desc: 'Allow an agent to create a note beside a vault PDF when you ask. Start a new conversation after changing this.',
+				visible: enabled,
+				render: (setting: Setting) => {
+					setting.addToggle(toggle => {
+						toggle.setValue(this.plugin.settings.mcpPdfConversion).onChange(async value => {
+							this.plugin.settings.mcpPdfConversion = value;
+							await this.plugin.saveSettings();
+						});
+					});
+				},
+			},
+		];
+	}
+
+	/** The server itself, and what only hand-made configurations need. */
+	private getServerSettings(): DeclarativeSettingDefinition[] {
 		const mcp = this.plugin.mcp;
 		const enabled = () => this.plugin.settings.mcpEnabled && mcp.supported;
-		const copy = (text: string, what: string) => {
-			void navigator.clipboard.writeText(text).then(
-				() => new Notice(`${what} copied.`),
-				() => new Notice(`Could not copy ${what.toLowerCase()}.`)
-			);
-		};
 
 		return [
 			{
@@ -409,67 +502,6 @@ export class SettingsTab extends PluginSettingTab {
 				},
 			},
 			{
-				name: 'Let agents add to the graph',
-				desc: 'Agents analyze notes with their own model, no API key needed here, and add what they find. Reconnect them after changing this.',
-				aliases: ['Graph writes', 'Agent extraction'],
-				visible: enabled,
-				render: (setting: Setting) => {
-					setting.addToggle(toggle => {
-						toggle.setValue(this.plugin.settings.mcpGraphWrites).onChange(async value => {
-							this.plugin.settings.mcpGraphWrites = value;
-							await this.plugin.saveSettings();
-						});
-					});
-				},
-			},
-			{
-				name: 'Let agents convert PDFs to Markdown',
-				desc: 'Allow an agent to create a note beside a vault PDF when you ask. Reconnect the agent after changing this.',
-				visible: enabled,
-				render: (setting: Setting) => {
-					setting.addToggle(toggle => {
-						toggle.setValue(this.plugin.settings.mcpPdfConversion).onChange(async value => {
-							this.plugin.settings.mcpPdfConversion = value;
-							await this.plugin.saveSettings();
-						});
-					});
-				},
-			},
-			{
-				name: 'Claude Desktop',
-				desc: 'Install as a Claude Desktop extension.',
-				aliases: ['Claude Desktop extension', 'mcpb'],
-				visible: enabled,
-				render: (setting: Setting) => {
-					const socket = mcp.localSocket;
-					setting.setDesc(describeLocalSocket(socket));
-					const ready = socket.state === 'running';
-					setting.addButton(button => button.setButtonText('Install').setCta().setDisabled(!ready)
-						.onClick(() => void this.installClaudeDesktopExtension()));
-					setting.addButton(button => button.setButtonText('Show file').setDisabled(!ready).onClick(() => {
-						try {
-							mcp.revealClaudeDesktopExtension();
-						} catch (e) {
-							new Notice(`Could not create the extension: ${e instanceof Error ? e.message : String(e)}`);
-						}
-					}));
-				},
-			},
-			{
-				name: 'ChatGPT Desktop',
-				desc: 'Install as a ChatGPT Desktop plugin.',
-				aliases: ['ChatGPT', 'ChatGPT Work'],
-				visible: enabled,
-				render: (setting: Setting) => {
-					const socket = mcp.localSocket;
-					setting.setDesc(socket.state === 'running'
-						? 'Choose Install, then Install in ChatGPT Desktop. Works in Work and Codex conversations that run on this computer, not in regular Chat. Keep Obsidian open while you use it.'
-						: describeLocalSocket(socket));
-					setting.addButton(button => button.setButtonText('Install').setCta().setDisabled(socket.state !== 'running')
-						.onClick(() => void this.installChatGptPlugin()));
-				},
-			},
-			{
 				name: 'Port',
 				desc: 'For Claude Code and Codex. Change it if another app uses it, then copy their settings again.',
 				visible: enabled,
@@ -490,29 +522,13 @@ export class SettingsTab extends PluginSettingTab {
 				desc: `For Claude Code and Codex; Claude Desktop needs none. ${TOKEN_STORAGE_TEXT[mcp.tokenStorage]} Regenerating disconnects them.`,
 				visible: enabled,
 				render: (setting: Setting) => {
-					setting.addButton(button => button.setButtonText('Copy').onClick(() => copy(mcp.token(), 'Token')));
+					setting.addButton(button => button.setButtonText('Copy').onClick(() => void copyText(mcp.token(), 'Token')));
 					setting.addButton(button => button.setButtonText('Regenerate').onClick(() => {
 						new ConfirmModal(this.app, 'Regenerate the access token? Claude Code and Codex stop working until you paste their new settings. Claude Desktop is not affected.', async () => {
 							await mcp.regenerateToken();
 							this.refreshSettings();
 						}).open();
 					}));
-				},
-			},
-			{
-				name: 'Claude Code',
-				desc: 'Run the copied command once in a terminal.',
-				visible: enabled,
-				render: (setting: Setting) => {
-					setting.addButton(button => button.setButtonText('Copy command').setCta().onClick(() => copy(mcp.snippets().claudeCode, 'Command')));
-				},
-			},
-			{
-				name: 'Codex',
-				desc: 'Add this block to ~/.codex/config.toml.',
-				visible: enabled,
-				render: (setting: Setting) => {
-					setting.addButton(button => button.setButtonText('Copy config').onClick(() => copy(mcp.snippets().codex, 'Codex config')));
 				},
 			},
 			{
@@ -525,7 +541,7 @@ export class SettingsTab extends PluginSettingTab {
 						setting.setDesc('Unavailable: the vault is not on a local file system.');
 						return;
 					}
-					setting.addButton(button => button.setButtonText('Copy config').onClick(() => copy(config, 'Claude Desktop config')));
+					setting.addButton(button => button.setButtonText('Copy config').onClick(() => void copyText(config, 'Claude Desktop config')));
 				},
 			},
 			{
@@ -544,8 +560,175 @@ export class SettingsTab extends PluginSettingTab {
 		];
 	}
 
+	/** Turn agent access on if it is off, and say why when the needed part did not start. */
+	private async startAgentAccess(part: 'desktop apps' | 'server'): Promise<boolean> {
+		const mcp = this.plugin.mcp;
+		if (!this.plugin.settings.mcpEnabled) {
+			this.plugin.settings.mcpEnabled = true;
+			await this.plugin.saveSettings();
+			this.refreshSettings();
+		}
+		await mcp.start();
+		const status = part === 'server' ? mcp.status : mcp.localSocket;
+		if (status.state === 'running') return true;
+		new Notice(status.state === 'error' ? status.message : 'Agent access did not start. Restart Obsidian and try again.', 10000);
+		return false;
+	}
+
+	/**
+	 * Dreaming runs by itself through ChatGPT Desktop, whether or not agent access
+	 * is on. The status line follows it while the page is open.
+	 */
+	private getDreamingSettings(): DeclarativeSettingDefinition[] {
+		const { dreaming, mcp, settings } = this.plugin;
+		const supported = () => mcp.supported;
+		return [
+			{
+				name: 'Dreaming',
+				desc: 'While Obsidian is open, look back over the graph: extract notes with old results afresh, merge the same thing under two names, correct relations your notes contradict, and write what several notes say together, with checked quotes.',
+				aliases: ['Refresh the graph', 'Merge entities', 'Synthesis', 'Background', 'ChatGPT', 'Codex'],
+				visible: supported,
+				render: (setting: Setting) => {
+					setting.setDesc('While Obsidian is open, look back over the graph: extract notes with old results afresh, merge the same thing under two names, correct relations your notes contradict, and write what several notes say together, with checked quotes. ' +
+						'It sends text from your notes to ChatGPT, except excluded files, through the ChatGPT Desktop on this computer, on your ChatGPT plan. It pauses when half of the plan\'s limit is used. Your notes are not changed, apart from entity notes and related links if you use them.');
+					const status = setting.descEl.createDiv({ cls: 'sgb-dream-status' });
+					const show = () => {
+						const { done, total, of } = dreaming.counts, { state, message } = dreaming.status;
+						status.setText(state === 'off' ? '' : `${message}${total ? ` ${done.toLocaleString()} of ${total.toLocaleString()} ${of === 'notes' ? 'notes read again' : 'entities compared'}.` : ''}`);
+					};
+					show();
+					const stop = dreaming.onStatus(() => {
+						if (status.isConnected) show();
+						else stop();
+					});
+					setting.addToggle(toggle => toggle.setValue(dreaming.on).onChange(async value => {
+						await dreaming.turn(value);
+						this.refreshSettings();
+					}));
+				},
+			},
+			{
+				name: 'Model for dreaming',
+				desc: 'Both are part of ChatGPT Plus. Terra uses less of your plan. Claude is not listed because Anthropic does not let other programs use a Claude plan in the background; use Dream in a conversation.',
+				aliases: ['Claude', 'Sonnet'],
+				visible: () => supported() && dreaming.on,
+				render: (setting: Setting) => {
+					setting.addDropdown(dropdown => dropdown.addOptions(DREAM_MODELS).setValue(settings.dreamModel).onChange(async value => {
+						settings.dreamModel = value as DreamModel;
+						await this.plugin.saveSettings();
+					}));
+				},
+			},
+			{
+				name: 'Location of codex',
+				desc: 'Only if ChatGPT Desktop is installed but not found: the full path of its codex program.',
+				visible: () => supported() && dreaming.on && (dreaming.status.state === 'problem' || !!settings.codexPath),
+				render: (setting: Setting) => {
+					setting.addText(text => text.setPlaceholder('Path to codex').setValue(settings.codexPath).onChange(async value => {
+						settings.codexPath = value.trim();
+						await this.plugin.saveSettings();
+					}));
+				},
+			},
+			{
+				name: 'Undo dreaming',
+				desc: 'Take back everything dreaming changed and turn it off. What you changed yourself stays.',
+				visible: () => !!this.plugin.graphCache.getDreamState().undo,
+				render: (setting: Setting) => {
+					const { undo } = this.plugin.graphCache.getDreamState();
+					if (!undo) return;
+					const parts = [
+						count(undo.notes, 'note') + ' read again',
+						count(undo.merged, 'merge'), count(undo.corrected, 'corrected relation'),
+						`${undo.compared.toLocaleString()} compared entities`,
+					];
+					setting.setDesc(`Since ${new Date(undo.startedAt).toLocaleDateString()}: ${parts.join(', ')}. Undo takes all of it back and turns dreaming off. What you changed yourself stays.`);
+					setting.addButton(button => button.setButtonText('Undo').setWarning().onClick(() => {
+						new ConfirmModal(this.app, 'Take back everything dreaming changed in the graph, and turn dreaming off?\n\nYour own corrections, merges and analyses stay.', async () => {
+							const notice = new Notice('Undoing. Waiting for the last answer…', 0);
+							try {
+								const undone = await dreaming.undo();
+								new Notice(undone?.keptFiles.length ? `Dreaming undone. ${count(undone.keptFiles.length, 'entity note')} you edited since stayed as they are.` : 'Dreaming undone.');
+							} catch (e) {
+								new Notice(`Could not undo: ${e instanceof Error ? e.message : String(e)}`, 15000);
+							} finally {
+								notice.hide();
+							}
+							this.refreshSettings();
+						}).open();
+					}));
+				},
+			},
+			{
+				name: 'Dream in a conversation',
+				desc: 'For Claude, or any connected app: copy a request and paste it there. It uses the model you choose in that app. It stops when the conversation does; paste it again to go on.',
+				aliases: ['Claude', 'Start dreaming'],
+				visible: () => supported() && settings.mcpEnabled,
+				render: (setting: Setting) => {
+					setting.addButton(button => button.setButtonText('Copy request').onClick(() => this.copyDreamRequest()));
+				},
+			},
+		];
+	}
+
+	private copyDreamRequest(): void {
+		const request = `Dream over my Obsidian vault "${this.app.vault.getName()}": extract notes with old results afresh, merge duplicate entities, ` +
+			'then compare the notes of every entity that is due and save what they show together. Do not stop to ask between items; ' +
+			'continue until nothing is left, even if there are hundreds, and tell me what you found and what failed.';
+		const { settings } = this.plugin;
+		if (settings.mcpGraphWrites && settings.mcpDreaming) {
+			void copyText(request, 'Request');
+			return;
+		}
+		new ConfirmModal(this.app, 'This lets connected agents add to the graph, and correct, merge and compare what is in it when you ask. Undo dreaming takes it back. Allow it and copy the request?', async () => {
+			settings.mcpGraphWrites = settings.mcpDreaming = true;
+			await this.plugin.saveSettings();
+			await copyText(request, 'Request');
+			this.refreshSettings();
+		}).open();
+	}
+
+	private getBackupSetting(): DeclarativeSettingDefinition {
+		return {
+			name: 'Graph copies',
+			desc: 'Made once a day, before dreaming first changes the graph.',
+			aliases: ['Backup', 'Restore'],
+			render: (setting: Setting) => {
+				void listBackups(this.plugin).then(backups => {
+					if (!backups.length) {
+						setting.setDesc('None yet. One is made each day before dreaming first changes the graph.');
+						return;
+					}
+					let chosen = backups[0];
+					setting.addDropdown(dropdown => {
+						for (const backup of backups) dropdown.addOption(backup.path, backup.label);
+						dropdown.setValue(chosen.path).onChange(value => {
+							chosen = backups.find(backup => backup.path === value) ?? chosen;
+						});
+					});
+					setting.addButton(button => button.setButtonText('Restore').setWarning().onClick(() => {
+						new ConfirmModal(this.app, `Put back the graph from ${chosen.label}?\n\nNotes analyzed since then will be listed for analysis again. The current graph is copied first.`, async () => {
+							try {
+								if (isAnalyzingVault()) throw new Error('A vault analysis is running. Try again when it finishes.');
+								// Left on, it would make the same changes to the restored graph.
+								const wasDreaming = this.plugin.dreaming.on;
+								if (wasDreaming) await this.plugin.dreaming.turn(false);
+								await exclusively(this.plugin, () => restoreBackup(this.plugin, chosen.path));
+								new Notice(wasDreaming ? 'Graph restored. Dreaming is off now.' : 'Graph restored.');
+								this.refreshSettings();
+							} catch (e) {
+								new Notice(`Could not restore: ${e instanceof Error ? e.message : String(e)}`, 15000);
+							}
+						}).open();
+					}));
+				}).catch(e => console.error('Simple Graph Builder: could not list graph copies', e));
+			},
+		};
+	}
+
 	/** Opening the file shows Claude Desktop's install dialog. */
 	private async installClaudeDesktopExtension(): Promise<void> {
+		if (!(await this.startAgentAccess('desktop apps'))) return;
 		try {
 			const { error } = await this.plugin.mcp.openClaudeDesktopExtension();
 			if (error) {
@@ -560,6 +743,7 @@ export class SettingsTab extends PluginSettingTab {
 
 	/** The link opens the plugin's page in ChatGPT Desktop, with its Install button. */
 	private async installChatGptPlugin(): Promise<void> {
+		if (!(await this.startAgentAccess('desktop apps'))) return;
 		try {
 			const error = await this.plugin.mcp.openChatGptPlugin();
 			if (error) {
@@ -744,73 +928,95 @@ export class SettingsTab extends PluginSettingTab {
 		});
 
 		return [
-			{ type: 'group', heading: 'Literature search', items: this.literatureSettings() },
 			{
 				type: 'group',
-				heading: 'Provider',
+				heading: 'AI apps',
 				items: [
+					...this.getConnectionSettings(),
+					...this.getAgentPermissionSettings(),
 					{
-						name: 'API provider',
-						desc: 'Select the provider for entity extraction.',
-						control: { type: 'dropdown', key: 'apiProvider', options: providerOptions },
+						type: 'page',
+						name: 'Agent access',
+						desc: 'The local server the apps connect to, its port and token.',
+						displayValue: () => (this.plugin.settings.mcpEnabled && this.plugin.mcp.supported ? 'On' : 'Off'),
+						items: this.getServerSettings(),
 					},
-					...(['claude', 'openai', 'gemini', 'deepseek'] as ApiProvider[]).map(provider => ({
-						name: `${providerLabels[provider]} API key`,
-						desc: `API key used for ${providerLabels[provider]} requests. ${this.keyStorageNote()}`,
-						aliases: ['API key'],
-						visible: () => this.plugin.settings.apiProvider === provider,
-						render: (setting: Setting) => this.configureApiKeySetting(setting, provider),
-					})),
-					{
-						name: 'Server API',
-						desc: 'Which API the local server speaks.',
-						visible: () => this.plugin.settings.apiProvider === 'ollama',
-						control: {
-							type: 'dropdown', key: 'localApiStyle',
-							options: {
-								ollama: 'Ollama (/api/chat)',
-								openai: 'OpenAI-compatible (/v1/chat/completions)',
-							},
-						},
-					},
-					{
-						name: 'Host',
-						desc: 'Base address of the local model server.',
-						visible: () => this.plugin.settings.apiProvider === 'ollama',
-						control: { type: 'text', key: 'ollamaHost', placeholder: 'http://localhost:11434' },
-					},
-					...extractionModels,
 				],
 			},
+			{ type: 'group', heading: 'Dreaming', visible: () => this.plugin.mcp.supported, items: this.getDreamingSettings() },
 			{
 				type: 'group',
 				heading: 'Analysis',
 				items: [
 					{
-						name: 'Auto-analyze on save',
-						desc: 'Keep new and edited notes in the graph as you write.',
-						aliases: ['Auto-analysis', 'Analyze on save'],
-						control: { type: 'toggle', key: 'autoAnalyzeOnSave' },
-					},
-					{
-						name: 'Analyze entire vault',
-						desc: 'Counts new and changed notes, then asks before sending them.',
-						aliases: ['Batch analysis', 'Vault analysis', 'Vault enumeration'],
-						render: setting => this.configureVaultAnalysisButton(setting, () => this.refreshSettings()),
-					},
-					{
-						name: 'Review relationships after vault analysis',
-						desc: 'Preview suggestions after a vault analysis. Used when automatic correction is off.',
-						control: { type: 'toggle', key: 'reviewAfterVaultAnalysis' },
-					},
-					{
-						name: 'Automatically correct relationships',
-						desc: AUTOMATIC_CORRECTION_DESCRIPTION,
-						control: { type: 'toggle', key: 'autoCorrectRelationships' },
+						type: 'page',
+						name: 'Analyze with an API key',
+						desc: 'Optional. Obsidian sends notes to a provider itself, without an AI app.',
+						displayValue: () => (getExtractionConfigError(this.plugin.settings) ? 'Not set up' : providerLabels[this.plugin.settings.apiProvider]),
+						items: [
+							{
+								name: 'API provider',
+								desc: 'Select the provider for entity extraction.',
+								control: { type: 'dropdown', key: 'apiProvider', options: providerOptions },
+							},
+							...(['claude', 'openai', 'gemini', 'deepseek'] as ApiProvider[]).map(provider => ({
+								name: `${providerLabels[provider]} API key`,
+								desc: `API key used for ${providerLabels[provider]} requests. ${this.keyStorageNote()}`,
+								aliases: ['API key'],
+								visible: () => this.plugin.settings.apiProvider === provider,
+								render: (setting: Setting) => this.configureApiKeySetting(setting, provider),
+							})),
+							{
+								name: 'Server API',
+								desc: 'Which API the local server speaks.',
+								visible: () => this.plugin.settings.apiProvider === 'ollama',
+								control: {
+									type: 'dropdown', key: 'localApiStyle',
+									options: {
+										ollama: 'Ollama (/api/chat)',
+										openai: 'OpenAI-compatible (/v1/chat/completions)',
+									},
+								},
+							},
+							{
+								name: 'Host',
+								desc: 'Base address of the local model server.',
+								visible: () => this.plugin.settings.apiProvider === 'ollama',
+								control: { type: 'text', key: 'ollamaHost', placeholder: 'http://localhost:11434' },
+							},
+							...extractionModels,
+							{
+								name: 'Auto-analyze on save',
+								desc: 'Keep new and edited notes in the graph as you write.',
+								aliases: ['Auto-analysis', 'Analyze on save'],
+								control: { type: 'toggle', key: 'autoAnalyzeOnSave' },
+							},
+							{
+								name: 'Analyze entire vault',
+								desc: 'Counts new and changed notes, then asks before sending them.',
+								aliases: ['Batch analysis', 'Vault analysis', 'Vault enumeration'],
+								render: setting => this.configureVaultAnalysisButton(setting, () => this.refreshSettings()),
+							},
+							{
+								name: 'Review relationships after vault analysis',
+								desc: 'Preview suggestions after a vault analysis. Used when automatic correction is off.',
+								control: { type: 'toggle', key: 'reviewAfterVaultAnalysis' },
+							},
+							{
+								name: 'Automatically correct relationships',
+								desc: AUTOMATIC_CORRECTION_DESCRIPTION,
+								control: { type: 'toggle', key: 'autoCorrectRelationships' },
+							},
+							{
+								name: 'Reasoning effort',
+								desc: 'How much the model reasons before extracting.',
+								control: { type: 'dropdown', key: 'extractionEffort', options: effortOptions },
+							},
+						],
 					},
 					{
 						name: 'Extraction mode',
-						desc: 'Controls how thorough entity extraction is.',
+						desc: 'How many entities to extract from each part of a note, by agents and by API.',
 						control: {
 							type: 'dropdown', key: 'extractionMode',
 							options: {
@@ -818,11 +1024,6 @@ export class SettingsTab extends PluginSettingTab {
 								thorough: 'Thorough (no limits per chunk)',
 							},
 						},
-					},
-					{
-						name: 'Reasoning effort',
-						desc: 'How much the model reasons before extracting.',
-						control: { type: 'dropdown', key: 'extractionEffort', options: effortOptions },
 					},
 					{
 						type: 'page',
@@ -859,17 +1060,11 @@ export class SettingsTab extends PluginSettingTab {
 					},
 				],
 			},
+			{ type: 'group', heading: 'Literature search', items: this.literatureSettings() },
 			{
 				type: 'group',
 				heading: 'Advanced',
 				items: [
-					{
-						type: 'page',
-						name: 'Agent access',
-						desc: 'Let AI agents such as Claude Code and Codex search this vault and its graph.',
-						displayValue: () => (this.plugin.settings.mcpEnabled && this.plugin.mcp.supported ? 'On' : 'Off'),
-						items: this.getAgentAccessSettings(),
-					},
 					{
 						type: 'page',
 						name: 'Vault write-back',
@@ -1107,6 +1302,7 @@ export class SettingsTab extends PluginSettingTab {
 						name: 'Graph statistics',
 						render: setting => setting.setDesc(this.describeGraphStats()),
 					},
+					this.getBackupSetting(),
 					{
 						name: 'Clear graph data',
 						desc: 'Remove all nodes, edges, and analysis history. This cannot be undone.',
@@ -1149,13 +1345,14 @@ export class SettingsTab extends PluginSettingTab {
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
-		new Setting(containerEl).setName('Literature search').setHeading();
-		for (const definition of this.literatureSettings()) {
+		new Setting(containerEl).setName('AI apps').setHeading();
+		for (const definition of [...this.getConnectionSettings(), ...this.getAgentPermissionSettings(), ...this.getServerSettings(), ...this.getDreamingSettings()]) {
+			if (definition.visible && !definition.visible()) continue;
 			const setting = new Setting(containerEl).setName(definition.name).setDesc(definition.desc ?? '');
 			definition.render?.(setting);
 		}
 
-		new Setting(containerEl).setName('Provider').setHeading();
+		new Setting(containerEl).setName('Analyze with an API key (optional)').setHeading();
 
 		// API Provider
 		new Setting(containerEl)
@@ -1391,14 +1588,6 @@ export class SettingsTab extends PluginSettingTab {
 			definition.render?.(setting);
 		}
 
-		// Agent access section
-		new Setting(containerEl).setName('Agent access').setHeading();
-		for (const definition of this.getAgentAccessSettings()) {
-			if (definition.visible && !definition.visible()) continue;
-			const setting = new Setting(containerEl).setName(definition.name).setDesc(definition.desc ?? '');
-			definition.render?.(setting);
-		}
-
 		// View section
 		new Setting(containerEl).setName('View').setHeading();
 
@@ -1439,6 +1628,12 @@ export class SettingsTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 					});
 			});
+
+		new Setting(containerEl).setName('Literature search').setHeading();
+		for (const definition of this.literatureSettings()) {
+			const setting = new Setting(containerEl).setName(definition.name).setDesc(definition.desc ?? '');
+			definition.render?.(setting);
+		}
 
 		this.renderWritebackSection(containerEl);
 
@@ -1720,6 +1915,9 @@ export class SettingsTab extends PluginSettingTab {
 		// Graph stats
 		const statsEl = containerEl.createDiv({ cls: 'graph-stats' });
 		this.renderGraphStats(statsEl);
+
+		const copies = this.getBackupSetting();
+		copies.render?.(new Setting(containerEl).setName(copies.name).setDesc(copies.desc ?? ''));
 
 		// Clear graph button
 		new Setting(containerEl)
@@ -2023,14 +2221,12 @@ const TOKEN_STORAGE_TEXT: Record<TokenStorage, string> = {
 	settings: 'Kept in this plugin\'s data.json.',
 };
 
-function describeLocalSocket(status: LocalSocketStatus): string {
-	switch (status.state) {
-		case 'running':
-			return 'Choose Install, then Install in Claude Desktop. No Node.js or config file needed. Keep Obsidian open while you use it.';
-		case 'error':
-			return status.message;
-		default:
-			return 'Starting…';
+async function copyText(text: string, what: string): Promise<void> {
+	try {
+		await navigator.clipboard.writeText(text);
+		new Notice(`${what} copied.`);
+	} catch {
+		new Notice(`Could not copy ${what.toLowerCase()}.`);
 	}
 }
 

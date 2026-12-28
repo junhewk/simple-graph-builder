@@ -4,25 +4,45 @@ Everything under **Settings → Simple Graph Builder**. The graph view's own
 display and force settings are set in the view itself; see
 [Graph View](GRAPH_VIEW.md#display-and-forces).
 
-## Literature search
+On Obsidian 1.13 and later, **Agent access**, **Analyze with an API key**,
+**Excluded files** and the sections under **Advanced** (vault write-back, entity
+resolution and imported projects) each open on a page of their own, with their
+current state shown on the row, as Obsidian's own settings do.
 
-- **Contact email:** optional real contact address included with PubMed requests.
-- **PubMed API key / OpenAlex API key:** optional literature credentials, kept
-  separately from extraction keys. Uses Obsidian secret storage when supported,
-  otherwise session memory. No literature key is written into the graph/settings file.
-- **Literature results per page:** 10, 20 (default) or 50 per source, with a
-  100-record source cap. Additional pages require an explicit action.
-- **Clear literature cache:** clears the bounded ten-minute in-memory cache.
+## AI apps
 
-These settings work independently of the selected model provider and agent
-access. See [Literature search](LITERATURE_SEARCH.md).
+Connect **ChatGPT Desktop**, **Claude Desktop and Cowork**, **Claude Code** or
+**Codex CLI**, and choose what connected agents may do. Connecting an app turns
+on agent access, the local MCP server (desktop only).
 
-On Obsidian 1.13 and later, **Excluded files** and the sections under
-**Advanced** (agent access, vault write-back, entity resolution and imported
-projects) each open on a page of their own, with their current state shown on
-the row, as Obsidian's own settings do.
+- **Let agents add to the graph**: on for new installs, unchanged by updates.
+- **Let agents convert PDFs to Markdown**: off until you turn it on.
+- **Agent access** page: the server's master toggle, status, port and token.
 
-## API Configuration
+With PDF conversion enabled, a connected agent can create a note beside a PDF
+in the vault when you ask. Both file paths must pass the analysis exclusions.
+Start a new conversation after changing permissions so the agent sees the new
+tools. [Agent Access (MCP)](AGENT_ACCESS.md)
+
+## Dreaming
+
+Desktop only, off by default, also after an update. What it does and sends:
+[Dreaming](AGENT_ACCESS.md#dreaming).
+
+- **Dreaming**: goes back over the graph while Obsidian is open, through ChatGPT
+  Desktop and on your ChatGPT plan. Shows how far it is. Applies to this computer
+- **Model for dreaming**: GPT Terra or GPT Sol, the newest version your plan has.
+  Terra uses less of the plan
+- **Location of codex**: shown when ChatGPT Desktop's codex program is not found
+- **Undo dreaming**: takes back everything dreaming changed and turns it off. What
+  you changed yourself stays
+- **Dream in a conversation**: copies a request for Claude or another connected app
+
+## Analyze with an API key (optional)
+
+Obsidian sends notes to a provider itself, without an AI app. This is the only
+way to analyze on mobile.
+
 - **API Provider**: Choose between Claude, OpenAI, Gemini, DeepSeek, or Ollama (local)
 - **API Key**: Stored per provider, so switching providers never sends one provider's key to another. Not needed for a local server unless it was started with `--api-key`. On Obsidian 1.11.4 or later, keys are kept in Obsidian secret storage on this device, encrypted with the system keychain where available, and not in `data.json`; so they do not sync with the vault, and each device needs its own. Keys saved by earlier versions move there on first load. On older Obsidian they stay in `data.json`.
 - **Server API** (local only): Which API the local server speaks — *Ollama* (`/api/chat`) or *OpenAI-compatible* (`/v1/chat/completions`). Use OpenAI-compatible for llama.cpp's `llama-server`, LM Studio, vLLM and similar; set **Host** to the base address without the `/v1` suffix.
@@ -104,6 +124,19 @@ Enable embedding-based entity resolution for intelligent deduplication:
 - **Show note nodes**: Include your notes in the graph alongside the entities they mention. Turn off for an entity-only view
 - **Minimum connections**: Hide nodes with fewer than this many connections
 
+## Literature search
+
+- **Contact email:** optional real contact address included with PubMed requests.
+- **PubMed API key / OpenAlex API key:** optional literature credentials, kept
+  separately from extraction keys. Uses Obsidian secret storage when supported,
+  otherwise session memory. No literature key is written into the graph/settings file.
+- **Literature results per page:** 10, 20 (default) or 50 per source, with a
+  100-record source cap. Additional pages require an explicit action.
+- **Clear literature cache:** clears the bounded ten-minute in-memory cache.
+
+These settings work independently of the selected model provider and agent
+access. See [Literature search](LITERATURE_SEARCH.md).
+
 ## Vault Write-Back (Opt-in)
 Off by default. This is the only part of the plugin that writes into your notes.
 
@@ -116,23 +149,13 @@ Off by default. This is the only part of the plugin that writes into your notes.
 
 **What the plugin edits, exactly:** in your own notes, only that one property — your prose is never touched. In entity notes, the `aliases`, `entity-type` and `sgb-id` properties and the text between the `%% sgb:managed:start %%` and `%% sgb:managed:end %%` markers. Anything you write outside those markers is kept through every regeneration, and a file that does not carry the plugin's `sgb-id` is never overwritten or deleted.
 
-## Agent access
-
-**Enable agent access** starts the local MCP server on desktop. **Let agents
-add to the graph** and **Let agents convert PDFs to Markdown** grant separate
-permissions. Both are off by default.
-
-With PDF conversion enabled, a connected agent can create a note beside a PDF
-in the vault when you ask. Both file paths must pass the analysis exclusions.
-Reconnect the agent after changing its permissions so it refreshes the tool
-list. [Agent Access (MCP)](AGENT_ACCESS.md#converting-a-pdf-with-an-agent)
-
 ## Imported projects
 
 See [Importing med-lit Projects](MED_LIT_IMPORT.md#managing-imported-projects).
 
 ## Data Management
 - View graph statistics (nodes by entity type, total relationships)
+- **Graph copies**: copies made each day before dreaming first changes the graph, with **Restore**. See [Dreaming](AGENT_ACCESS.md#dreaming)
 - Clear all graph data
 
 ## Support

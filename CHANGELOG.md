@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.13.0 - Dreaming, and AI apps first
+
+- **AI apps come first in settings.** Connect ChatGPT Desktop, Claude Desktop and
+  Cowork, Claude Code or Codex CLI with one button, which also starts agent
+  access. Analysis with an API key is optional and has its own page.
+- **Dreaming.** Turn it on and leave Obsidian open: the plugin goes back over the
+  graph by itself, through ChatGPT Desktop and on your ChatGPT plan. It extracts
+  notes with results from before 0.11.0 afresh, merges the same thing under two
+  names or in two languages, corrects relationships your notes contradict, and
+  writes what several notes say together, with every quote checked against its note. See it under **Across notes** in the graph view; agents get it with
+  their searches. It pauses when half of your plan's limit is used and continues
+  where it stopped. Off until you turn it on. Claude can do the same in a
+  conversation you start. [Dreaming](docs/AGENT_ACCESS.md#dreaming)
+- **Undo dreaming.** One button takes back everything it changed and keeps what you
+  changed yourself. The graph is also copied each day before the first change;
+  restore a copy under **Data management**.
+- **Clearer relationships.** New extractions use short verbs, reuse the ones your
+  graph has, and skip reference lists.
+- **Closed vault, clear answer.** If Obsidian is closed, ChatGPT and Claude are told
+  to ask you to open it, and the same conversation then continues. Before, the
+  tools were missing and ChatGPT could start searching your computer. Choose
+  **Connect** again in settings to update an app you installed earlier.
+- **Syncing two devices.** A device with unsaved changes no longer overwrites a
+  graph another device saved meanwhile; its version is kept as a copy. Update
+  every device to get this.
+
+Dreaming was tested on macOS. Windows, Linux and the limits of a ChatGPT Plus plan
+were not. See [the dreaming tests](docs/TESTING-0.13.0.md).
+
 ## 0.12.4 - Keep the graph view current and visible
 
 - **See graph changes as they arrive.** Open views refresh after agent
@@ -78,7 +107,7 @@ and [merge semantics and undo](docs/DATA_MODEL.md#manual-entity-merges).
 
 Like the Claude Desktop extension, the plugin connects through a local socket
 and holds no token. See
-[ChatGPT Desktop: Work and Codex only](docs/AGENT_ACCESS.md#chatgpt-desktop-work-and-codex-only).
+[ChatGPT Desktop: Work and Codex only](docs/AGENT_ACCESS.md#how-chatgpt-desktop-connects).
 
 ## 0.12.0 - Convert PDF articles to Markdown
 

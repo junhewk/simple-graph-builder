@@ -48,9 +48,25 @@ Each relationship also includes an optional `detail` field for additional contex
 A relationship can have multiple supporting notes. Each new contribution
 stores the note path and body hash. A successful built-in analysis of a full
 note refreshes that note's relationship contributions and keeps evidence from
-other notes and imports. Truncated notes and existing MCP submissions add
-contributions because they can cover only part of a note. Old edges keep their
+other notes and imports. Truncated notes and
+`submit_extraction` only add, because they can cover only part of a note. Old edges keep their
 recorded source and gain evidence as notes are analyzed or reviewed.
+
+What [dreaming](AGENT_ACCESS.md#dreaming) writes is kept on the entity, in
+`properties.synthesis`: a summary, claims with quotes and their notes, and the
+body hash of every note compared. Older plugin versions leave it alone.
+The optional top-level `dreaming` record in `data.json` holds the pairs of
+entities dreaming found to be different, other names it was given for names in
+another script than Latin, the notes and entities whose answer could
+not be used, and which file holds its journal: `dreaming-a.json` or
+`dreaming-b.json` beside `data.json`. The journal has each record dreaming touched
+before and after, including the results it replaced, so that all of it can be
+undone. A save writes the other file first and then names it in `data.json`
+together with the graph, so the two always agree. Undo puts back what still stands
+as dreaming left it, and takes only dreaming's part out of what changed since; it
+then removes the file.
+`graph.stamp` changes with every save, so a device notices that another one saved
+in between.
 
 Reviewed passages are referenced by offsets in the note body. Manual and
 automatic corrections and their undo data are stored with the graph in `data.json`.
@@ -120,6 +136,8 @@ Everything stays in your vault, in the plugin folder
 | File | What it holds |
 |---|---|
 | `data.json` | Settings (API keys only on Obsidian before 1.11.4; later versions keep them in secret storage, below); the graph: entities and their relationships; and an analysis record for each analyzed note, a hash of its text that lets analysis skip unchanged notes. Note nodes and their `mentions` / `links to` edges are not stored; they are rebuilt from your notes and Obsidian's link index on every load |
+| `backups/` | Copies of the graph, made each day before dreaming first changes the graph, before a restore, and when another device's graph was kept over this one's; the newest seven of each. They hold no settings or keys. [Dreaming](AGENT_ACCESS.md#dreaming) |
+| `dreaming-a.json`, `dreaming-b.json` | What [dreaming](AGENT_ACCESS.md#dreaming) changed, for **Undo dreaming**. One of the two at a time; can be larger than the graph |
 | `embeddings.bin` | Entity embeddings, if [entity resolution](SETTINGS.md#entity-resolution-opt-in) is on |
 | `graph-layout.json` | Where each node sits in the [graph view](GRAPH_VIEW.md#layout) |
 | `med-lit/` | A copy of each [imported med-lit project](MED_LIT_IMPORT.md)'s graph |
@@ -133,7 +151,8 @@ Outside the vault, on each device:
 - **`~/.simple-graph-builder/`**, created when agent access is on, holds the
   socket Claude Desktop and ChatGPT Desktop connect through, the Claude
   Desktop extension file, and the ChatGPT Desktop plugin folder in `chatgpt/`.
-  None of them contains a key or token.
+  None of them contains a key or token. `dreaming/` there is an empty folder that
+  [dreaming](AGENT_ACCESS.md#dreaming) runs ChatGPT Desktop's codex program in.
 - **`~/.agents/plugins/marketplace.json`**, ChatGPT Desktop's personal plugin
   list, gets one entry per vault when you choose **Install** next to
   **ChatGPT Desktop**. Other entries in it are kept as they are.

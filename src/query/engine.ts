@@ -8,7 +8,9 @@
  * result says why it matched.
  */
 import { medLitPage } from '../import/node-props';
-import { normalizeKey, normalizeUnicode } from '../types';
+import { currentClaims, synthesisOf, type Synthesis } from '../graph/synthesis';
+import { stripFrontmatter } from '../sync/note-content';
+import { normalizeKey, normalizeUnicode, type OntologyNode } from '../types';
 import { matchEntityName, calculateMatchScore } from './match';
 import { personalizedPageRank } from './ppr';
 import { GraphSnapshot, LabeledEdge, toRef } from './snapshot';
@@ -20,6 +22,7 @@ import type {
 	EntityDetails,
 	EntityHit,
 	EntityRef,
+	EntitySynthesis,
 	GraphReader,
 	IndexState,
 	NeighborHit,
@@ -300,6 +303,7 @@ export class QueryEngine {
 					match,
 					description: descriptionOf(node.properties.description),
 					noteCount: snap.noteCount(id),
+					...this.synthesisHint(snap, node),
 				});
 			}
 			hits.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
@@ -379,6 +383,7 @@ export class QueryEngine {
 					match: 'graph' as const,
 					description: descriptionOf(node.properties.description),
 					noteCount: snap.noteCount(node.id),
+					...this.synthesisHint(snap, node),
 				};
 			});
 		}
@@ -443,6 +448,40 @@ export class QueryEngine {
 			relations: relations.slice(0, 100),
 			relationCount: relations.length,
 		};
+	}
+
+	/** The entity's synthesis, checked against its notes as they are now. */
+	async synthesis(id: string): Promise<EntitySynthesis | undefined> {
+		const snap = this.view();
+		const index = snap.entityIdx.get(id);
+		const synthesis = index === undefined ? undefined : this.visibleSynthesis(snap, snap.entities[index]);
+		if (!synthesis) return;
+		const claims = await currentClaims(synthesis, async note => {
+			const content = await this.source.readContent(note);
+			return content === null ? null : stripFrontmatter(content).body;
+		});
+		if (!claims.length) return;
+		const missing = (snap.notesByEntity.get(id) ?? []).filter(note => !(note in synthesis.notes));
+		const outdated = synthesis.claims.length - claims.length;
+		return {
+			// The summary may rest on a claim that no longer holds.
+			summary: outdated ? '' : synthesis.summary,
+			claims,
+			written: new Date(synthesis.writtenAt).toISOString().slice(0, 10),
+			...(outdated ? { outdated_claims: outdated } : {}),
+			...(missing.length ? { not_compared: missing.slice(0, 20) } : {}),
+		};
+	}
+
+	private synthesisHint(snap: GraphSnapshot, node: OntologyNode): { synthesis?: string } {
+		const summary = this.visibleSynthesis(snap, node)?.summary;
+		return summary ? { synthesis: summary } : {};
+	}
+
+	/** A synthesis can tell what any of its notes says, so one hidden note hides it. */
+	private visibleSynthesis(snap: GraphSnapshot, node: OntologyNode): Synthesis | undefined {
+		const synthesis = synthesisOf(node);
+		return synthesis?.claims.length && Object.keys(synthesis.notes).every(note => snap.isNote(note)) ? synthesis : undefined;
 	}
 
 	async getNote(ref: string, options: { includeContent?: boolean; maxChars?: number } = {}): Promise<NoteDetails | NotFound> {

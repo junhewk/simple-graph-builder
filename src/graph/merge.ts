@@ -3,7 +3,7 @@ import type { GraphCache } from './cache';
 import type { App, TFile } from 'obsidian';
 import { getResolvedLinks, getResolvedLinksFromCache } from './links';
 import { EntityResolver } from './resolver';
-import { edgeMedLit } from '../import/node-props';
+import { edgeMedLit, nodeMedLit } from '../import/node-props';
 import { generateEdgeId, noteRelationshipEvidence, relationshipId, removeRelationshipEvidence, upsertRelationshipEvidence } from './relationship-evidence';
 
 export { generateEdgeId } from './relationship-evidence';
@@ -32,6 +32,8 @@ export interface RelationshipExtraction {
 	bodyHash: string;
 	/** True only when the complete note was successfully extracted. */
 	replace: boolean;
+	/** Keep relationships the user confirmed in this text, even when not found again. */
+	keepChecked?: boolean;
 }
 
 function processRelationships(
@@ -75,8 +77,10 @@ function processRelationships(
 	if (extraction?.replace) {
 		for (const edge of previous) {
 			if (isNoteLayerEdge(edge)) continue;
+			// A merged edge can hold several entries from this note; a kept one
+			// keeps only what this extraction wrote.
 			removeRelationshipEvidence(cache, edge, source => source.note === note && (
-				source.correctionId ? source.bodyHash !== extraction.bodyHash : !kept.has(edge.id)
+				source.correctionId || (extraction.keepChecked && source.checked) || kept.has(edge.id) ? source.bodyHash !== extraction.bodyHash : true
 			));
 		}
 		if (active.length !== corrections.length) cache.setRelationshipCorrections(note, active);
@@ -95,7 +99,7 @@ export function mergeExtractionIntoCache(
 	notePath: string,
 	extraction: OntologyExtractionResult,
 	relationshipExtraction?: RelationshipExtraction,
-): { nodesAdded: number; relationshipsAdded: number } {
+): { nodesAdded: number; relationshipsAdded: number; ids: Set<string> } {
 	const now = Date.now();
 	let nodesAdded = 0;
 
@@ -155,7 +159,7 @@ export function mergeExtractionIntoCache(
 	// Process relationships
 	const relationshipsAdded = processRelationships(cache, extraction.relationships, idMap, notePath, relationshipExtraction);
 
-	return { nodesAdded, relationshipsAdded };
+	return { nodesAdded, relationshipsAdded, ids: new Set(idMap.values()) };
 }
 
 /**
@@ -257,6 +261,55 @@ export async function mergeExtractionIntoCacheWithResolution(
 		relationshipsAdded,
 		resolutionStats: resolver.getStats(),
 	};
+}
+
+/**
+ * The relationship verbs in use, most common first, so an extraction can reuse
+ * them instead of coining a new phrase for the same relation.
+ */
+export function commonRelationshipVerbs(cache: GraphCache, limit = 60, isVisible: (note: string) => boolean = () => true): string[] {
+	const counts = new Map<string, number>();
+	for (const edge of cache.getAllEdges()) {
+		if (isNoteLayerEdge(edge) || !noteRelationshipEvidence(edge).some(source => isVisible(source.note))) continue;
+		const verb = normalizeKey(edge.relationship);
+		if (verb) counts.set(verb, (counts.get(verb) ?? 0) + 1);
+	}
+	return [...counts].filter(([, count]) => count > 1)
+		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+		.slice(0, limit).map(([verb]) => verb);
+}
+
+/**
+ * Notes with relationships extracted before 0.11.0, under looser rules. Those
+ * recorded no body hash, so data.json needs no version field to tell.
+ */
+export function notesWithOldExtraction(cache: GraphCache): Set<string> {
+	const notes = new Set<string>();
+	for (const edge of cache.getAllEdges()) {
+		if (isNoteLayerEdge(edge)) continue;
+		for (const source of noteRelationshipEvidence(edge)) if (!source.bodyHash) notes.add(source.note);
+	}
+	return notes;
+}
+
+/**
+ * After a note's extraction was replaced, drop the note as a source of entities
+ * the new result does not name, and entities nothing else uses. One still in a
+ * relationship from this note, such as a user's correction, stays, and so do
+ * imported ones.
+ */
+export function dropStaleEntitySources(cache: GraphCache, notePath: string, named: ReadonlySet<string>): void {
+	const note = normalizeUnicode(notePath);
+	for (const node of [...cache.getNodesBySourceNote(note)]) {
+		if (node.entityType === 'NOTE' || named.has(node.id) || Object.keys(nodeMedLit(node)).length) continue;
+		const edges = cache.getConnectedEdges(node.id).filter(edge => !isNoteLayerEdge(edge));
+		if (edges.some(edge => noteRelationshipEvidence(edge).some(source => source.note === note))) continue;
+		const others = node.sourceNotes.filter(path => normalizeUnicode(path) !== note);
+		if (!others.length && !edges.length) cache.removeNode(node.id);
+		if (!others.length) continue;
+		cache.editNode(node, live => { live.sourceNotes = others; });
+		cache.removeEdge(generateEdgeId(generateNoteNodeId(note), node.id, 'mentions'));
+	}
 }
 
 /**

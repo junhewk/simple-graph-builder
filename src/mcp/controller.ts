@@ -325,6 +325,7 @@ export class McpController {
 					{ notes: overview.notes.total, entities: overview.entities },
 					this.plugin.settings.mcpGraphWrites,
 					this.plugin.settings.mcpPdfConversion,
+					this.plugin.settings.mcpDreaming,
 				);
 			}
 		);

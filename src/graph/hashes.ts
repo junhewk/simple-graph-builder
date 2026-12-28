@@ -180,9 +180,9 @@ export function getNoteHash(hashes: HashData, path: string): NoteHash | undefine
 /**
  * Update or add a note's hash record, under the NFC path.
  */
-export function updateNoteHash(hashes: HashData, path: string, hash: string): HashData {
+export function updateNoteHash(hashes: HashData, path: string, hash: string, at = Date.now()): HashData {
 	const key = notePathKey(path);
-	const record: NoteHash = { path: key, hash, analyzedAt: Date.now() };
+	const record: NoteHash = { path: key, hash, analyzedAt: at };
 	const existingIndex = hashes.hashes.findIndex(h => notePathKey(h.path) === key);
 
 	if (existingIndex >= 0) {

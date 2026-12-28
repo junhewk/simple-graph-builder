@@ -12,19 +12,29 @@
 import { TFile } from 'obsidian';
 import type SimpleGraphBuilderPlugin from '../main';
 import { getAnalysisEligibility } from '../analysis/exclusions';
+import { Dreamer } from './dreamer';
+import { Renewals } from './renewal';
 import { applyExtraction, isAnalyzingVault, planVaultAnalysis } from '../commands/analyze';
 import { parseExtraction, validateEnvelope } from '../extraction/llm-client';
 import { buildAgentExtractionInstructions, truncateContent } from '../extraction/prompts';
 import { getExtractionConfigError } from '../extraction/providers/models';
+import { backupBeforeReplacing, exclusively } from '../graph/backup';
+import { DreamRecorder } from '../graph/dream-journal';
+import { mergeEntityPairs } from '../graph/entity-merge';
+import { commonRelationshipVerbs } from '../graph/merge';
 import { computeNoteHashes, getNoteHash, hasNoteChangedByHashes, loadHashes } from '../graph/hashes';
 import { stripFrontmatter } from '../sync/note-content';
-import { isNoteNode } from '../types';
+import { getNodeEntityType, isNoteNode, normalizeKey } from '../types';
+import type { OntologyNode } from '../types';
 import type { NotFound } from '../query/types';
 
 /** Same floor as the analyze commands. */
 const MIN_BODY_CHARS = 50;
 const DEFAULT_MAX_CHARS = 40000;
 const EXISTING_ENTITY_LIMIT = 150;
+const EXISTING_VERB_LIMIT = 60;
+const MAX_MERGES = 200;
+const NOT_ALLOWED = 'The user turned this off in the settings of Simple Graph Builder. Nothing was changed.';
 
 export type NoteStatus = 'new' | 'changed' | 'unchanged';
 
@@ -34,6 +44,8 @@ export interface PendingNotes {
 	pending: number;
 	up_to_date: number;
 	too_short: number;
+	/** Listed notes whose results were refused at least twice since Obsidian started. */
+	failed?: { path: string; problem: string }[];
 }
 
 export interface ExtractionTask {
@@ -46,6 +58,7 @@ export interface ExtractionTask {
 	truncated: boolean;
 	existing_entities: string[];
 	existing_entity_count: number;
+	existing_relationships: string[];
 }
 
 export interface SubmitResult {
@@ -55,33 +68,68 @@ export interface SubmitResult {
 	dropped: { item: string; problem: string }[];
 }
 
+export interface EntityListing {
+	entities: { id: string; name: string; type: string; notes: number; aliases?: string[]; description?: string }[];
+	total: number;
+	next_offset?: number;
+	/** Ids whose names differ only in case, spaces or punctuation. */
+	same_spelling: string[][];
+}
+
+export interface MergeResult {
+	merged: number;
+	undo: string;
+}
+
 export class GraphWriter {
-	/** Submissions run one at a time: one note's merge and write-back finish before the next starts. */
-	private queue: Promise<unknown> = Promise.resolve();
+	/** Notes whose results were refused, until one is accepted. A note refused twice goes to the end of the list. */
+	private readonly refusals = new Map<string, { count: number; problem: string }>();
+
+	readonly dreamer: Dreamer;
+	readonly renewals: Renewals;
 
 	constructor(
 		private readonly plugin: SimpleGraphBuilderPlugin,
 		/** Whether the read-only tools may serve a note; entities only from hidden notes stay hidden. */
 		private readonly isVisible: (path: string) => boolean
-	) {}
+	) {
+		this.dreamer = new Dreamer(plugin, isVisible, () => this.canReplace);
+		this.renewals = new Renewals(plugin, () => this.canReplace);
+	}
 
 	get enabled(): boolean {
 		return this.plugin.settings.mcpGraphWrites;
 	}
 
+	/** Dreaming replaces, corrects and merges, so it needs its own permission. */
+	get canReplace(): boolean {
+		return this.enabled && this.plugin.settings.mcpDreaming;
+	}
+
+	private withFailed(result: PendingNotes): PendingNotes {
+		const failed = result.notes.flatMap(({ path }) => {
+			const refusal = this.refusals.get(path);
+			return refusal && refusal.count >= 2 ? [{ path, problem: refusal.problem }] : [];
+		});
+		return failed.length ? { ...result, failed } : result;
+	}
+
 	async pending(options: { limit?: number; folder?: string } = {}): Promise<PendingNotes | NotFound> {
+		const prefix = options.folder ? normalizeFolder(options.folder) : '';
+		const inFolder = (f: TFile) => !prefix || f.path.normalize('NFC').startsWith(prefix);
+		const refused = (f: TFile) => (this.refusals.get(f.path)?.count ?? 0) >= 2;
+		const refusedLast = (a: TFile, b: TFile) => Number(refused(a)) - Number(refused(b));
+		const limit = clamp(options.limit ?? 20, 1, 200);
 		const plan = await planVaultAnalysis(this.plugin);
 		if (plan.unavailable) return { error: plan.unavailable };
-		const prefix = options.folder ? normalizeFolder(options.folder) : '';
-		const files = prefix ? plan.files.filter(f => f.path.normalize('NFC').startsWith(prefix)) : plan.files;
+		const files = plan.files.filter(inFolder).sort(refusedLast);
 		const hashes = await loadHashes(this.plugin);
-		const limit = clamp(options.limit ?? 20, 1, 200);
-		return {
+		return this.withFailed({
 			notes: files.slice(0, limit).map(f => ({ path: f.path, status: getNoteHash(hashes, f.path) ? 'changed' : 'new' })),
 			pending: files.length,
 			up_to_date: plan.unchanged,
 			too_short: plan.tooShort,
-		};
+		});
 	}
 
 	async task(ref: string, options: { maxChars?: number } = {}): Promise<ExtractionTask | NotFound> {
@@ -105,17 +153,27 @@ export class GraphWriter {
 			truncated: text !== body,
 			existing_entities: existing.slice(0, EXISTING_ENTITY_LIMIT),
 			existing_entity_count: existing.length,
+			existing_relationships: commonRelationshipVerbs(this.plugin.graphCache, EXISTING_VERB_LIMIT, this.isVisible),
 		};
 	}
 
 	submit(ref: string, hash: string, entities: unknown[], relationships: unknown[]): Promise<SubmitResult | NotFound> {
-		const run = () => this.submitNow(ref, hash, entities, relationships);
-		const next = this.queue.then(run, run);
-		this.queue = next.catch(() => undefined);
-		return next;
+		return this.enqueue(() => this.submitNow(ref, hash, entities, relationships));
+	}
+
+	/** One note's merge and write-back finish before the next starts. */
+	private enqueue<T>(run: () => Promise<T>): Promise<T> {
+		return exclusively(this.plugin, run);
+	}
+
+	private refuse(path: string, problem: string): NotFound {
+		this.refusals.set(path, { count: (this.refusals.get(path)?.count ?? 0) + 1, problem: problem.slice(0, 300) });
+		return { error: problem };
 	}
 
 	private async submitNow(ref: string, hash: string, entities: unknown[], relationships: unknown[]): Promise<SubmitResult | NotFound> {
+		// The setting may have changed while this waited its turn.
+		if (!this.enabled) return { error: NOT_ALLOWED };
 		// A vault analysis works through the same pending notes with the
 		// configured provider; both would extract and merge the same note.
 		if (isAnalyzingVault()) {
@@ -134,14 +192,14 @@ export class GraphWriter {
 			relationships: relationships.map(item => withEmptyDescription(item)),
 		};
 		const envelope = validateEnvelope(payload);
-		if (envelope.length) return { error: envelope.map(v => `${v.path}: ${v.message}`).join('; ') };
+		if (envelope.length) return this.refuse(file.path, envelope.map(v => `${v.path}: ${v.message}`).join('; '));
 		const { result, dropped } = parseExtraction(payload);
 		const problems = dropped.map(d => ({
 			item: `${d.kind}[${d.index}]`,
 			problem: d.violations.map(v => `${v.path.replace(/^\$\.\w+\[\d+\]\.?/, '') || 'item'}: ${v.message}`).join('; '),
 		}));
 		if (entities.length > 0 && result.nodes.length === 0) {
-			return { error: `Nothing saved: every entity broke the rules. ${problems.map(p => `${p.item}: ${p.problem}`).join(' | ')}` };
+			return this.refuse(file.path, `Nothing saved: every entity broke the rules. ${problems.map(p => `${p.item}: ${p.problem}`).join(' | ')}`);
 		}
 
 		// LLM verification of near matches calls the chat provider, which an
@@ -152,13 +210,72 @@ export class GraphWriter {
 		};
 		// An agent may have requested a shortened task or submitted only a subset.
 		const merged = await applyExtraction(this.plugin, file, content, result, { replace: false, settings });
-
+		this.refusals.delete(file.path);
 		return {
 			note: file.path,
 			received: { entities: entities.length, relationships: relationships.length },
 			added: { entities: merged.nodesAdded, merged_entities: merged.nodesMerged, relationships: merged.relationshipsAdded },
 			dropped: problems,
 		};
+	}
+
+	/** Entities by how many notes mention them, for finding one thing under several names. */
+	entities(options: { minNotes?: number; limit?: number; offset?: number } = {}): EntityListing {
+		const minNotes = clamp(options.minNotes ?? 2, 1, 1000);
+		const limit = clamp(options.limit ?? 200, 1, 500);
+		const offset = Math.max(0, options.offset ?? 0);
+		const all = this.mergeable().map(node => ({ node, notes: node.sourceNotes.filter(p => this.isVisible(p)).length }))
+			.sort((a, b) => b.notes - a.notes || a.node.properties.name.localeCompare(b.node.properties.name));
+		const listed = all.filter(entry => entry.notes >= minNotes);
+
+		const spellings = new Map<string, string[]>();
+		for (const { node } of all) {
+			const key = normalizeKey(node.properties.name).replace(/[\s\p{P}\p{S}]+/gu, '');
+			if (key) spellings.set(key, [...(spellings.get(key) ?? []), node.id]);
+		}
+		return {
+			entities: listed.slice(offset, offset + limit).map(({ node, notes }) => ({
+				id: node.id, name: node.properties.name, type: getNodeEntityType(node), notes,
+				...(node.properties.aliases?.length ? { aliases: node.properties.aliases } : {}),
+				...(node.properties.description ? { description: node.properties.description } : {}),
+			})),
+			total: listed.length,
+			...(offset + limit < listed.length ? { next_offset: offset + limit } : {}),
+			same_spelling: [...spellings.values()].filter(ids => ids.length > 1).slice(0, 100),
+		};
+	}
+
+	/** Merge entities the agent judged to be the same thing. Undo dreaming takes it back. */
+	merge(pairs: unknown[]): Promise<MergeResult | NotFound> {
+		return this.enqueue(async () => {
+			if (!this.canReplace) return { error: NOT_ALLOWED };
+			if (isAnalyzingVault()) return { error: 'Obsidian is analyzing the vault right now. Try again when it finishes.' };
+			if (!pairs.length || pairs.length > MAX_MERGES) return { error: `Send 1 to ${MAX_MERGES} merges at a time.` };
+			const allowed = new Map(this.mergeable().map(node => [node.id, node]));
+			const checked: { sourceId: string; targetId: string }[] = [];
+			for (const [index, item] of pairs.entries()) {
+				const { merge, into } = (item && typeof item === 'object' ? item : {}) as { merge?: unknown; into?: unknown };
+				if (typeof merge !== 'string' || typeof into !== 'string') return { error: `merges[${index}]: "merge" and "into" must be entity ids from list_entities.` };
+				const unknown = [merge, into].find(id => !allowed.has(id));
+				if (unknown !== undefined) return { error: `merges[${index}]: no entity "${unknown}". Nothing was merged.` };
+				checked.push({ sourceId: merge, targetId: into });
+			}
+			try {
+				await this.plugin.graphCache.loadDreamJournal();
+				await backupBeforeReplacing(this.plugin);
+				await mergeEntityPairs(this.plugin, checked, new DreamRecorder(this.plugin.graphCache).merge(checked));
+			} catch (e) {
+				return { error: e instanceof Error ? e.message : String(e) };
+			}
+			this.plugin.graphChanged();
+			return { merged: checked.length, undo: 'The user can take back everything dreaming changed with Undo dreaming in the settings of Simple Graph Builder.' };
+		});
+	}
+
+	/** Entities the agent may see and merge: none that rest on a hidden note. */
+	private mergeable(): OntologyNode[] {
+		return this.plugin.graphCache.getAllNodes()
+			.filter(node => !isNoteNode(node) && node.sourceNotes.length > 0 && node.sourceNotes.every(p => this.isVisible(p)));
 	}
 
 	/** A note analysis may read, with its body hash. Refusals read like the query tools' "not found". */

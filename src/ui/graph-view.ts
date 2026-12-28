@@ -1810,6 +1810,7 @@ export class GraphView extends ItemView {
 			} : undefined,
 			node: this.rowFor(node),
 			description: data.description,
+			synthesis: data.entityType === 'NOTE' ? undefined : () => this.plugin.queryEngine.synthesis(node.id()),
 			degree: data.degree,
 			relations,
 			sourceNotes: (data.sourceNotes ?? []).filter(path => this.plugin.querySource.isVisible(path)),

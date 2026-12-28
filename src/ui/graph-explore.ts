@@ -1,3 +1,4 @@
+import type { EntitySynthesis } from '../query/types';
 import { setIcon } from 'obsidian';
 import { findLiteratureLabel } from '../literature/labels';
 
@@ -211,6 +212,8 @@ export interface PathStep {
 	via?: { edgeId: string; verb: string; direction: 'out' | 'in'; detail?: string; evidence?: { path: string; quote?: string }[]; reviewable?: boolean };
 }
 
+const CLAIM_LABELS: Record<string, string> = { agree: 'Agree', conflict: 'Conflict', change: 'Change', single: 'One note' };
+
 export interface InspectorData {
 	mergeable?: boolean;
 	pickingMerge?: boolean;
@@ -219,6 +222,8 @@ export interface InspectorData {
 	relationship?: { edgeId: string; subject: NodeRow; object: NodeRow; verb: string; detail?: string; evidence: { path: string; quote?: string }[]; reviewable: boolean };
 	node: NodeRow;
 	description?: string;
+	/** What dreaming found across the node's notes; read when the panel opens. */
+	synthesis?: () => Promise<EntitySynthesis | undefined>;
 	degree: number;
 	relations: InspectorRelation[];
 	sourceNotes: string[];
@@ -331,10 +336,34 @@ export class GraphInspector {
 			description.createDiv({ text: data.description });
 		}
 
+		if (data.synthesis) this.renderSynthesis(body, data.synthesis);
 		this.renderActions(body, data);
 		if (data.path) this.renderPath(body, data.path);
 		this.renderRelations(body, data);
 		this.renderNotes(body, data);
+	}
+
+	private renderSynthesis(parent: HTMLElement, read: NonNullable<InspectorData['synthesis']>): void {
+		const place = parent.createDiv();
+		void read().then(synthesis => {
+			if (!synthesis || !place.isConnected) return;
+			const section = this.details(place, 'synthesis', 'sgb-graph-inspector-synthesis');
+			section.createEl('summary', { text: `Across notes (${synthesis.claims.length})` });
+			if (synthesis.summary) section.createEl('p', { text: synthesis.summary });
+			const list = section.createEl('ul');
+			for (const { kind, claim, sources } of synthesis.claims) {
+				const item = list.createEl('li');
+				item.createSpan({ cls: 'sgb-graph-synthesis-kind', text: CLAIM_LABELS[kind] ?? kind });
+				item.createSpan({ text: claim });
+				for (const { note, quote } of sources) {
+					const source = item.createEl('blockquote');
+					source.createDiv({ text: quote });
+					const link = source.createEl('a', { text: note.slice(note.lastIndexOf('/') + 1).replace(/\.md$/i, ''), href: '#' });
+					link.addEventListener('click', event => { event.preventDefault(); this.callbacks.onOpenNote(note); });
+				}
+			}
+			section.createDiv({ cls: 'sgb-graph-synthesis-date', text: `Written by your AI app on ${synthesis.written}. Each quote is still in its note.` });
+		}).catch(error => console.error('Simple Graph Builder: could not show the synthesis', error));
 	}
 
 	private details(parent: HTMLElement, key: string, cls: string, open = false): HTMLDetailsElement {

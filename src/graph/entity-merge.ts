@@ -17,6 +17,8 @@ export interface EntityMergeUndo {
 	targetId: string;
 	sourceName: string;
 	targetName: string;
+	/** Every merged entity, when one step merged several. */
+	mergedIds?: string[];
 	/** A refused Undo stays unavailable, including after restart. A new merge replaces it. */
 	unavailableReason?: string;
 	nodes: Change<OntologyNode>[];
@@ -80,7 +82,7 @@ export function possibleDuplicates(cache: GraphCache, source: OntologyNode): Ont
 		a.properties.name.localeCompare(b.properties.name)).slice(0, 8);
 }
 
-function layoutPath(plugin: SimpleGraphBuilderPlugin): string {
+export function layoutPath(plugin: SimpleGraphBuilderPlugin): string {
 	return `${plugin.manifest.dir ?? `${plugin.app.vault.configDir}/plugins/${plugin.manifest.id}`}/graph-layout.json`;
 }
 
@@ -94,36 +96,81 @@ const busy = new WeakSet<SimpleGraphBuilderPlugin>();
 export async function mergeEntity(plugin: SimpleGraphBuilderPlugin, sourceId: string, targetId: string): Promise<EntityMergeUndo> {
 	if (busy.has(plugin)) throw new Error('An entity merge or Undo is already running.');
 	busy.add(plugin);
-	try { return await performMerge(plugin, sourceId, targetId); }
+	try { return await performMerge(plugin, [{ sourceId, targetId }]); }
 	finally { busy.delete(plugin); }
 }
 
-async function performMerge(plugin: SimpleGraphBuilderPlugin, sourceId: string, targetId: string): Promise<EntityMergeUndo> {
+/** A synthesis written since a merge does not block its Undo: undoing makes the entities due again. */
+const withoutSynthesis = (value: unknown): unknown => {
+	const node = value as OntologyNode | undefined;
+	if (!node?.properties?.synthesis) return value;
+	return { ...node, properties: { ...node.properties, synthesis: undefined } };
+};
+const sameNode = (a: unknown, b: unknown): boolean => {
+	const [left, right] = [withoutSynthesis(a), withoutSynthesis(b)] as (OntologyNode | undefined)[];
+	return same(left && { ...left, updatedAt: 0 }, right && { ...right, updatedAt: 0 });
+};
+
+export interface EntityPair { sourceId: string; targetId: string }
+
+/**
+ * Merge several pairs as one step, so one Undo restores all of them. `keep` takes
+ * the record instead of the user's Undo, which then still holds their own merge.
+ */
+export async function mergeEntityPairs(plugin: SimpleGraphBuilderPlugin, pairs: EntityPair[], keep?: (undo: EntityMergeUndo) => void): Promise<EntityMergeUndo> {
+	if (busy.has(plugin)) throw new Error('An entity merge or Undo is already running.');
+	busy.add(plugin);
+	try { return await performMerge(plugin, pairs, keep); }
+	finally { busy.delete(plugin); }
+}
+
+const summarize = (names: string[]): string => {
+	const unique = [...new Set(names)];
+	return unique.length > 3 ? `${unique.slice(0, 2).join(', ')} and ${unique.length - 2} more` : unique.join(', ');
+};
+
+async function performMerge(
+	plugin: SimpleGraphBuilderPlugin, pairs: EntityPair[],
+	keep: (undo: EntityMergeUndo) => void = undo => plugin.graphCache.setEntityMergeUndo(undo),
+): Promise<EntityMergeUndo> {
 	const cache = plugin.graphCache;
 	await plugin.prepareEntityMerge?.();
 	await cache.ensureEmbeddingsLoaded();
-	const source = cache.getNodeById(sourceId), target = cache.getNodeById(targetId);
-	if (!source || !target || sourceId === targetId || isNoteNode(source) || isNoteNode(target)) throw new Error('Choose two different entities.');
+	const sourceIds = new Set(pairs.map(pair => pair.sourceId));
+	if (!pairs.length || sourceIds.size !== pairs.length) throw new Error('Merge each entity once.');
+	const merges = pairs.map(({ sourceId, targetId }) => {
+		const source = cache.getNodeById(sourceId), target = cache.getNodeById(targetId);
+		if (!source || !target || sourceId === targetId || isNoteNode(source) || isNoteNode(target)) throw new Error('Choose two different entities.');
+		if (sourceIds.has(targetId)) throw new Error('An entity cannot be merged and kept in the same step.');
+		return { source, target };
+	});
+	const { sourceId, targetId } = pairs[0];
 	const notes = new Map<string, string | null>();
 	const remember = async (path: string) => { if (!notes.has(path)) notes.set(path, await noteText(plugin, path)); };
 	// Incoming entities' managed relationship links must follow the survivor too.
-	const writeIds = new Set([targetId, ...cache.getEdgesByTarget(sourceId).map(edge => edge.source)]);
-	if (plugin.settings.enableEntityNotes && typeof source.properties.entityNotePath === 'string') await remember(source.properties.entityNotePath);
+	const writeIds = new Set(pairs.flatMap(pair => [pair.targetId, ...cache.getEdgesByTarget(pair.sourceId).map(edge => edge.source)]));
+	if (plugin.settings.enableEntityNotes) {
+		for (const { source } of merges) if (typeof source.properties.entityNotePath === 'string') await remember(source.properties.entityNotePath);
+	}
 	// No asynchronous work between the snapshot and the graph mutation.
 	const before = snapshot(cache);
-	if (!new EntityResolver(cache, plugin.settings).mergeEntities(sourceId, targetId)) throw new Error('These entities can no longer be merged.');
+	const resolver = new EntityResolver(cache, plugin.settings);
+	if (!merges.every(({ source, target }) => cache.getNodeById(source.id) && cache.getNodeById(target.id))) throw new Error('These entities can no longer be merged.');
+	for (const pair of pairs) resolver.mergeEntities(pair.sourceId, pair.targetId);
 	const after = snapshot(cache);
 	const undo: EntityMergeUndo = {
-		version: 1, sourceId, targetId, sourceName: source.properties.name, targetName: target.properties.name,
+		version: 1, sourceId, targetId, sourceName: summarize(merges.map(({ source }) => source.properties.name)),
+		targetName: summarize(merges.map(({ target }) => target.properties.name)),
+		...(pairs.length > 1 ? { mergedIds: [...sourceIds] } : {}),
 		nodes: changes(before.nodes, after.nodes), edges: changes(before.edges, after.edges),
 		corrections: changes(before.corrections, after.corrections), resolutions: changes(before.resolutions, after.resolutions),
 		embeddings: changes(before.embeddings, after.embeddings), notes: [], positions: [],
 	};
 	// Retain the journal even if a write-back fails partway through.
-	cache.setEntityMergeUndo(undo);
+	keep(undo);
 	try {
 		if (plugin.settings.enableEntityNotes) {
-			await deleteEntityNote(plugin, source);
+			for (const { source } of merges) await deleteEntityNote(plugin, source);
 			await upsertEntityNotes(plugin, [...writeIds].flatMap(id => {
 				const node = cache.getNodeById(id);
 				return node && !isNoteNode(node) ? [node] : [];
@@ -147,13 +194,15 @@ async function performMerge(plugin: SimpleGraphBuilderPlugin, sourceId: string, 
 		const path = layoutPath(plugin), adapter = plugin.app.vault.adapter;
 		const positions = parsePositions(await adapter.exists(path) ? await adapter.read(path) : null);
 		const oldPositions = new Map(positions);
-		if (!positions.has(targetId) && positions.has(sourceId)) positions.set(targetId, positions.get(sourceId)!);
-		positions.delete(sourceId);
+		for (const pair of pairs) {
+			if (!positions.has(pair.targetId) && positions.has(pair.sourceId)) positions.set(pair.targetId, positions.get(pair.sourceId)!);
+			positions.delete(pair.sourceId);
+		}
 		undo.positions = changes(oldPositions, positions);
 		if (undo.positions.length) await adapter.write(path, serializePositions(positions));
 		cache.resetNoteLayer();
 		rebuildNoteLayer(cache, plugin.app);
-		cache.setEntityMergeUndo(undo);
+		keep(undo);
 		await cache.flush();
 	}
 	return undo;
@@ -180,14 +229,15 @@ async function performUndo(plugin: SimpleGraphBuilderPlugin): Promise<EntityMerg
 	const current = snapshot(cache);
 	for (const key of ['nodes', 'edges', 'corrections', 'resolutions', 'embeddings'] as const) {
 		for (const change of undo[key]) {
-			if (!same(current[key].get(change.key), change.after)) return refuse('The merged entities changed after this merge. Undo would overwrite later work.');
+			if (!(key === 'nodes' ? sameNode : same)(current[key].get(change.key), change.after)) return refuse('The merged entities changed after this merge. Undo would overwrite later work.');
 		}
 	}
 	// Reject new relationships too, rather than leaving a dangling endpoint.
 	const known = new Set(undo.edges.flatMap(change => change.after ? [change.key] : []));
 	const beforeEdges = new Set(undo.edges.flatMap(change => change.before ? [change.key] : []));
+	const mergedIds = new Set(undo.mergedIds ?? [undo.sourceId]);
 	for (const edge of current.edges.values()) {
-		if ((edge.source === undo.sourceId || edge.target === undo.sourceId) && !known.has(edge.id) && !beforeEdges.has(edge.id)) {
+		if ((mergedIds.has(edge.source) || mergedIds.has(edge.target)) && !known.has(edge.id) && !beforeEdges.has(edge.id)) {
 			return refuse('New relationships use the merged entity. Undo would overwrite later work.');
 		}
 	}

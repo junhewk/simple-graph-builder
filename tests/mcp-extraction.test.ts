@@ -7,12 +7,13 @@ import './graph-harness';
 import { fakeSyncPlugin } from './vault-stub';
 import { allBodies, resetBodies } from './obsidian-stub';
 import { McpDispatcher } from '../src/mcp/protocol';
-import { createToolRegistry, TOOL_DEFINITIONS, WRITE_TOOL_DEFINITIONS } from '../src/mcp/tools';
+import { createToolRegistry, TOOL_DEFINITIONS, WRITE_TOOL_DEFINITIONS, MERGE_TOOL_DEFINITIONS } from '../src/mcp/tools';
 import { GraphWriter } from '../src/mcp/graph-writer';
 import { buildInstructions } from '../src/mcp/instructions';
 import { QueryEngine } from '../src/query/engine';
 import { computeNoteHashes } from '../src/graph/hashes';
 import { graph, source } from './query-fixture';
+import { upsertEntityNotes } from '../src/sync';
 
 const body = '# Research\n\nAnthropic develops Claude, a large language model used for research and writing.';
 const engine = new QueryEngine(graph, source, { yieldFn: async () => undefined });
@@ -49,7 +50,12 @@ async function main() {
 
 		// Turning it on takes effect without restarting the server.
 		plugin.settings.mcpGraphWrites = true;
-		assert.equal(registry.list().length, 9);
+		assert.equal(registry.list().length, 9, 'an update alone gives no merge tools');
+		assert.equal(registry.call('merge_entities', {}), undefined);
+		plugin.settings.mcpDreaming = true;
+		assert.equal(registry.list().length, 16);
+		assert.deepEqual(MERGE_TOOL_DEFINITIONS.map(t => t.name), ['list_entities', 'merge_entities']);
+		plugin.settings.mcpDreaming = false;
 		const names = WRITE_TOOL_DEFINITIONS.map(t => t.name);
 		assert.deepEqual(names, ['notes_to_analyze', 'get_extraction_task', 'submit_extraction']);
 		const submit = WRITE_TOOL_DEFINITIONS[2].annotations as Record<string, boolean>;
@@ -217,6 +223,19 @@ async function main() {
 		assert.ok(!reads.includes('skills/config.md'));
 		const short = await call('get_extraction_task', { note: 'short.md' });
 		assert.ok(short.isError && short.value.error.includes('too short'));
+	}
+
+	// The verbs offered for reuse are common ones, from visible notes only.
+	{
+		const { vault, graphCache, call } = await fixture();
+		vault.seed('note.md', body);
+		for (const id of ['a', 'b', 'c']) graphCache.addNode({ id, entityType: 'CONCEPT', properties: { name: id }, sourceNotes: ['other.md'] });
+		const add = (source: string, target: string, relationship: string, note: string) => graphCache.addEdge({
+			id: `${source}->${target}:${relationship}`, source, target, relationship, properties: {}, sourceNote: note, createdAt: 1 });
+		add('a', 'b', 'uses', 'other.md'); add('b', 'c', 'uses', 'other.md'); add('a', 'c', 'once', 'other.md');
+		add('a', 'b', 'hides', 'private/x.md'); add('b', 'c', 'hides', 'private/x.md');
+		const task = (await call('get_extraction_task', { note: 'note.md' })).value;
+		assert.deepEqual(task.existing_relationships, ['uses']);
 	}
 
 	// Through the JSON-RPC dispatcher, as a client sends it.

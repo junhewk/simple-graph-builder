@@ -78,13 +78,14 @@ export async function extractOntologyChunked(
 	options: ExtractionOptions,
 	content: string,
 	existingNodeNames: string[],
-	mode: ExtractionMode
+	mode: ExtractionMode,
+	existingVerbs: string[] = [],
 ): Promise<{ result: OntologyExtractionResult; chunkCount: number }> {
 	const chunks = chunkContent(content, 500);
 
 	if (chunks.length === 1) {
 		// Single chunk, no need for parallel processing
-		const prompt = buildExtractionPrompt(chunks[0], existingNodeNames, mode);
+		const prompt = buildExtractionPrompt(chunks[0], existingNodeNames, mode, existingVerbs);
 		const result = await extractOntology(options, prompt, true);
 		return { result, chunkCount: 1 };
 	}
@@ -97,7 +98,7 @@ export async function extractOntologyChunked(
 		const batch = chunks.slice(i, i + maxConcurrent);
 		const batchResults = await Promise.allSettled(
 			batch.map(chunk => {
-				const prompt = buildExtractionPrompt(chunk, existingNodeNames, mode);
+				const prompt = buildExtractionPrompt(chunk, existingNodeNames, mode, existingVerbs);
 				return extractOntology(options, prompt, true);
 			})
 		);

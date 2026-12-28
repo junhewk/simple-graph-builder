@@ -90,6 +90,8 @@ export interface EntityHit extends EntityRef {
 	match: 'name' | 'alias' | 'description' | 'graph';
 	description?: string;
 	noteCount: number;
+	/** The entity's notes have been compared; get_entity has the claims and their quotes. */
+	synthesis?: string;
 }
 
 export interface SearchResponse {
@@ -160,6 +162,17 @@ export interface Overview {
 }
 
 export type IndexState = 'idle' | 'building' | 'ready';
+
+/** What dreaming found across an entity's notes, as far as its quotes still hold. */
+export interface EntitySynthesis {
+	summary: string;
+	claims: { kind: string; claim: string; sources: { note: string; quote: string }[] }[];
+	written: string;
+	/** Claims left out because a quoted note has changed. */
+	outdated_claims?: number;
+	/** Notes that name the entity but were not compared yet. */
+	not_compared?: string[];
+}
 
 /** A lookup that could not be resolved to exactly one thing. */
 export interface NotFound {

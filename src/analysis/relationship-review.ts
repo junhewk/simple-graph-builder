@@ -316,21 +316,24 @@ function proposedReplacement(edge: RelationshipClaim, verdict: ReviewVerdict): R
 }
 
 export async function applyRelationshipCorrection(
-	plugin: SimpleGraphBuilderPlugin, candidate: ReviewCandidate, verdict: ReviewVerdict,
+	plugin: SimpleGraphBuilderPlugin, candidate: ReviewCandidate, verdict: ReviewVerdict, by?: 'agent',
+	/** Wraps the graph change itself, which has no await in it. The caller then saves the graph. */
+	record?: (change: () => RelationshipCorrection) => RelationshipCorrection,
 ): Promise<RelationshipCorrection> {
 	if (verdict.kind !== 'retract' && verdict.kind !== 'replace') throw new Error('Choose a correction first.');
 	const source = await readSource(plugin, candidate.note);
 	if (!verdict.span && candidate.passage && source) verdict = {
 		...verdict, span: candidate.passage.span, quote: source.body.slice(...candidate.passage.span),
 	};
-	const correction = stageRelationshipCorrection(plugin, candidate, verdict, source);
-	await plugin.graphCache.flush();
+	const change = () => stageRelationshipCorrection(plugin, candidate, verdict, source, by);
+	const correction = record ? record(change) : change();
+	if (!record) await plugin.graphCache.flush();
 	await syncCorrections(plugin, [correction]);
 	return correction;
 }
 
 function stageRelationshipCorrection(
-	plugin: SimpleGraphBuilderPlugin, candidate: ReviewCandidate, verdict: ReviewVerdict, source: SourceText | undefined,
+	plugin: SimpleGraphBuilderPlugin, candidate: ReviewCandidate, verdict: ReviewVerdict, source: SourceText | undefined, by?: 'agent',
 ): RelationshipCorrection {
 	const cache = plugin.graphCache;
 	const edge = currentEdge(plugin, candidate);
@@ -346,7 +349,7 @@ function stageRelationshipCorrection(
 	if (verdict.kind === 'replace' && !replacement) throw new Error('Enter a different verb of up to 64 characters or reverse the direction.');
 	const correction: RelationshipCorrection = {
 		id: `${edge.id}\u0000${source.bodyHash}\u0000${Date.now()}`, original: candidate.claim, evidence: { ...evidence, bodyHash: source.bodyHash, checked: true },
-		replacement, span: verdict.span, appliedAt: Date.now(),
+		replacement, span: verdict.span, appliedAt: Date.now(), ...(by ? { by } : {}),
 	};
 	const previous = cache.getRelationshipCorrections(candidate.note);
 	removeRelationshipEvidence(cache, edge, item => item.note === candidate.note && item.correctionId === candidate.evidenceCorrectionId);

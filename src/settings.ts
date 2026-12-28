@@ -68,7 +68,10 @@ export const DEFAULT_SETTINGS: Settings = {
 	// Agent access (off by default)
 	mcpEnabled: false,
 	mcpPort: 27180,
-	mcpGraphWrites: false,
+	mcpGraphWrites: true,
+	mcpDreaming: false,
+	dreamModel: 'terra',
+	codexPath: '',
 	mcpPdfConversion: false,
 	mcpNodePath: 'node',
 	mcpToken: '',
